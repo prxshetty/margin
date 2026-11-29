@@ -1,7 +1,7 @@
 {
   "clones": {
-    "total": 2413,
-    "unique": 1126
+    "total": 2437,
+    "unique": 1142
   },
   "days": {
     "2026-09-01": {
@@ -355,7 +355,11 @@
     "2026-11-27": {
       "clones": 26,
       "unique_cloners": 12
+    },
+    "2026-11-28": {
+      "clones": 24,
+      "unique_cloners": 16
     }
   },
-  "updated_at": "2026-11-28T19:20:40Z"
+  "updated_at": "2026-11-29T19:42:48Z"
 }
