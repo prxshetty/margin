@@ -2,13 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Check, Pencil, X } from 'lucide-react'
 import {
   type DiffHunk,
-  countReview,
   decisionFor,
   diffHunks,
   reviewKey,
   splitLines,
 } from '../lib/diffReview'
-import { applyHunkDecision, writeToEditor } from '../lib/applyHarnessResult'
+import { applyHunkDecision, refreshReviewHunks, writeToEditor } from '../lib/applyHarnessResult'
 import { useReviewStore } from '../stores/reviewStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
@@ -16,14 +15,9 @@ import { toast } from '../stores/toastStore'
 interface DiffViewProps {
   filePath: string
   baseContent: string
-  baseLabel: string
-  baseSource: 'head' | 'index' | null
   loading?: boolean
-  isGitWorkspace?: boolean
   content: string
   onClose: () => void
-  onOpenReview?: () => void
-  onChangeBase?: (source: 'head' | 'index') => void
 }
 
 const DECISION_LABEL: Record<string, string> = {
@@ -44,9 +38,8 @@ type Segment =
  * an AI review is active, Accept / Reject / Edit sit inline at each change
  * instead of paragraph editing.
  */
-export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading, isGitWorkspace, content, onClose, onOpenReview, onChangeBase }: DiffViewProps) {
+export function DiffView({ filePath, baseContent, loading, content, onClose }: DiffViewProps) {
   const previewHunks = useMemo(() => diffHunks(baseContent, content), [baseContent, content])
-  const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath
 
   const workspace = useSettingsStore((s) => s.settings?.linked_workspace_dir ?? null)
   const key = useMemo(
@@ -58,10 +51,6 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
   const [editing, setEditing] = useState<{ curIdx: number; draft: string } | null>(null)
 
   const hunks = review?.hunks ?? previewHunks
-  const counts = review
-    ? countReview(review.hunks, review.decisions)
-    : countReview(previewHunks, {})
-
   // Walk the baseline once, interleaving unchanged stretches with changes, so
   // the reader keeps their place in the document between hunks.
   const segments = useMemo<Segment[]>(() => {
@@ -81,11 +70,14 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
     return out
   }, [baseContent, hunks])
 
-  const canEdit = !review && !loading
   const commitEdit = (curIdx: number, draft: string) => {
     const lines = splitLines(content)
     lines.splice(curIdx, 1, ...draft.split('\n'))
-    writeToEditor(lines.join('\n'))
+    const next = lines.join('\n')
+    writeToEditor(next)
+    // Editing an unchanged passage creates a change: re-diff so the review
+    // gains a pending hunk for it instead of silently diverging.
+    if (review) refreshReviewHunks(review.key, review.baseContent, next)
     setEditing(null)
   }
 
@@ -104,7 +96,10 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape') return
+      // The commit popup consumes the first Escape; diff exits on the next.
+      if ((e.target as HTMLElement | null)?.closest?.('input[aria-label="Commit message"]')) return
+      onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -115,7 +110,10 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
   let curIdx = 0
   const renderLine = (kind: 'ctx' | 'add' | 'del', text: string, lineKey: string) => {
     const idx = kind === 'del' ? null : curIdx++
-    if (canEdit && idx !== null && editing?.curIdx === idx) {
+    // Unchanged passages stay editable even in review mode; added passages
+    // go through the hunk Edit button while a review is active.
+    const lineEditable = !loading && idx !== null && (kind === 'ctx' || !review)
+    if (lineEditable && editing?.curIdx === idx) {
       return (
         <div key={lineKey} className="dv-edit">
           <textarea
@@ -138,9 +136,9 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
     return (
       <p
         key={lineKey}
-        className={`dv-line is-${kind}${canEdit && idx !== null ? ' is-editable' : ''}`}
-        onClick={canEdit && idx !== null ? () => setEditing({ curIdx: idx, draft: text }) : undefined}
-        title={canEdit && idx !== null ? 'Click to edit in diff view' : undefined}
+        className={`dv-line is-${kind}${lineEditable ? ' is-editable' : ''}`}
+        onClick={lineEditable ? () => setEditing({ curIdx: idx, draft: text }) : undefined}
+        title={lineEditable ? 'Click to edit in diff view' : undefined}
       >
         {text || '\u00a0'}
       </p>
@@ -149,65 +147,10 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-[var(--bg)] animate-fade-in">
-      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] shrink-0">
-        <button
-          onClick={onClose}
-          aria-label="Back to editing"
-          className="flex h-6 w-6 items-center justify-center rounded-[6px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] cursor-pointer"
-        >
-          <X size={13} />
-        </button>
-        <span className="min-w-0 truncate font-mono text-[11px] text-[var(--text-secondary)]" title={filePath}>
-          <b className="font-medium text-[var(--text)]">{name}</b>
-        </span>
-        {isGitWorkspace && baseSource && onChangeBase && !loading ? (
-          <span className="flex items-center rounded-[7px] bg-[var(--bg-hover)] p-0.5" role="group" aria-label="Comparison baseline">
-            {(['head', 'index'] as const).map((src) => (
-              <button
-                key={src}
-                type="button"
-                aria-pressed={baseSource === src}
-                onClick={() => onChangeBase(src)}
-                className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                  baseSource === src
-                    ? 'bg-[var(--bg)] text-[var(--text-heading)] shadow-sm'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
-              >
-                {src === 'head' ? 'HEAD' : 'Staged'}
-              </button>
-            ))}
-          </span>
-        ) : (
-          <span className="text-[10px] text-[var(--text-muted)]">
-            {loading ? 'Loading…' : baseLabel}
-          </span>
-        )}
-        <span className="flex-1" />
-        <span className="font-mono text-[11px]" aria-label={`${counts.added} additions, ${counts.removed} deletions`}>
-          <b className="text-[var(--dr-add-ink)]">+{counts.added}</b>
-          <span className="mx-1 text-[var(--text-muted)]">·</span>
-          <b className="text-[var(--dr-del-ink)]">−{counts.removed}</b>
-        </span>
-        {review ? (
-          <span className="text-[10px] text-[var(--text-muted)]">
-            {counts.decided}/{counts.total} decided
-          </span>
-        ) : onOpenReview && (
-          <button
-            onClick={onOpenReview}
-            aria-label="Review these changes hunk by hunk"
-            className="rounded-[6px] border border-[var(--border-subtle)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] cursor-pointer"
-          >
-            Review changes
-          </button>
-        )}
-      </div>
-
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="dv-prose">
           {segments.length === 0 ? (
-            <p className="dv-empty">No differences against {baseLabel.toLowerCase()}.</p>
+            <p className="dv-empty">No differences.</p>
           ) : (
             segments.map((seg, i) => seg.kind === 'equal' ? (
               <div key={`eq-${i}`}>

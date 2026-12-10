@@ -621,6 +621,12 @@ export default function SimpleEditor() {
       return
     }
     setDiffState({ filePath: path, baseContent: base, label, source })
+    // Diff mode IS review mode: decisions are available inline immediately,
+    // with any previously persisted decisions for this baseline restored.
+    const review = openReviewFor(path, base, docContent, 'manual')
+    if (review) {
+      useReviewStore.getState().openReview(review)
+    }
   }, [isGitWorkspace])
 
   const handleToggleDiffMode = useCallback(() => {
@@ -632,19 +638,6 @@ export default function SimpleEditor() {
       void handleOpenDiff()
     }
   }, [diffMode, handleOpenDiff])
-
-  const openDiffInReview = useCallback(() => {
-    if (!diffState) return
-    const store = useEditorStore.getState()
-    const docContent = diffState.filePath === store.currentFilePath ? store.content : content
-    const review = openReviewFor(diffState.filePath, diffState.baseContent, docContent, 'manual')
-    if (review) {
-      // Hunk decisions render inside this same pane once a review exists.
-      useReviewStore.getState().openReview(review)
-    } else {
-      toast.info('No differences to review.')
-    }
-  }, [diffState, content])
 
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
@@ -723,6 +716,8 @@ export default function SimpleEditor() {
             onOpenDiffForFile={(path) => { void handleOpenDiff(path) }}
             onCloseDiffView={() => setDiffState(null)}
             diffMode={diffMode}
+            diffBaseSource={diffState?.source ?? null}
+            onChangeDiffBase={(src) => { if (diffState) void handleOpenDiff(diffState.filePath, src) }}
             onRestore={handleOpenRestore}
             stageDisabled={stageDisabled}
             unstageDisabled={unstageDisabled}
@@ -820,14 +815,9 @@ export default function SimpleEditor() {
           <DiffView
             filePath={diffState.filePath}
             baseContent={diffState.baseContent}
-            baseLabel={diffState.label}
-            baseSource={diffState.source}
             loading={Boolean(diffState.loading)}
-            isGitWorkspace={Boolean(isGitWorkspace)}
             content={content}
             onClose={() => setDiffState(null)}
-            onOpenReview={openDiffInReview}
-            onChangeBase={(src) => { void handleOpenDiff(diffState.filePath, src) }}
           />
         )}
       </div>

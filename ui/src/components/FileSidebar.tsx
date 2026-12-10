@@ -13,9 +13,11 @@ import {
   Trash2,
   Plus,
   AlertTriangle,
+  ArrowUp,
   GitCommitHorizontal,
   RotateCcw,
   Undo2,
+  X,
 } from 'lucide-react'
 import { useEditorStore, type FileEntry, type ApiFileItem, type FileStatus } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -355,6 +357,8 @@ export function FileSidebar({
   onOpenDiffForFile,
   onCloseDiffView,
   diffMode = false,
+  diffBaseSource = null,
+  onChangeDiffBase,
   onRestore,
   stageDisabled = true,
   unstageDisabled = true,
@@ -377,6 +381,8 @@ export function FileSidebar({
   /** Called after a file is selected while diff mode is off (dismiss stale diff). */
   onCloseDiffView?: () => void
   diffMode?: boolean
+  diffBaseSource?: 'head' | 'index' | null
+  onChangeDiffBase?: (source: 'head' | 'index') => void
   onRestore?: () => void | Promise<void>
   stageDisabled?: boolean
   unstageDisabled?: boolean
@@ -1082,6 +1088,21 @@ export function FileSidebar({
   const [showCommitModal, setShowCommitModal] = useState(false)
   const [commitMessage, setCommitMessage] = useState('')
   const [isCommitting, setIsCommitting] = useState(false)
+  const commitButtonRef = useRef<HTMLButtonElement>(null)
+  const [commitPopupPos, setCommitPopupPos] = useState<{ left: number; bottom: number; width: number } | null>(null)
+
+  const openCommitPopup = useCallback(() => {
+    const rect = commitButtonRef.current?.getBoundingClientRect()
+    if (rect) {
+      const width = Math.min(340, window.innerWidth - 16)
+      setCommitPopupPos({
+        left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
+        bottom: window.innerHeight - rect.top + 8,
+        width,
+      })
+    }
+    setShowCommitModal(true)
+  }, [setCommitPopupPos, setShowCommitModal])
   const canCommit = Boolean(currentFilePath) && currentStatus !== undefined && currentStatus !== 'clean'
 
   const handleConfirmCommit = useCallback(async () => {
@@ -1259,6 +1280,20 @@ export function FileSidebar({
         </div>
         {workspaceDir && (
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              data-testid="diff-toggle"
+              onClick={() => { void onToggleDiff?.() }}
+              aria-label="Toggle diff mode"
+              aria-pressed={diffMode}
+              data-tip="Toggle diff mode"
+              className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                diffMode
+                  ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                }`}
+            >
+              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
             <div className="relative shrink-0" ref={createMenuRef}>
               <button
                 onClick={() => setShowCreateMenu((open) => !open)}
@@ -1303,6 +1338,31 @@ export function FileSidebar({
         )}
       </div>
 
+
+      {/* Diff baseline: what the open diff compares against. Tree-level
+          control, so it lives with the tree header, not the file footer. */}
+      {diffMode && isGitWorkspace && diffBaseSource && onChangeDiffBase && (
+        <div className="flex items-center gap-2 px-1 pb-1 shrink-0 select-none animate-fade-in">
+          <span className="text-[10px] font-sans text-[var(--text-muted)]">Compare</span>
+          <span className="flex items-center rounded-[7px] bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Comparison baseline">
+            {(['head', 'index'] as const).map((src) => (
+              <button
+                key={src}
+                type="button"
+                aria-pressed={diffBaseSource === src}
+                onClick={() => onChangeDiffBase(src)}
+                className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                  diffBaseSource === src
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                {src === 'head' ? 'HEAD' : 'Staged'}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
 
       {/* Loading state */}
       {loading && (
@@ -1492,20 +1552,6 @@ export function FileSidebar({
               <span>{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
             </button>
             <button
-              data-testid="diff-action"
-              onClick={() => { void onToggleDiff?.() }}
-              aria-label="Toggle diff mode"
-              aria-pressed={diffMode}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] cursor-pointer ${
-                diffMode
-                  ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)]'
-              }`}
-            >
-              <FileDiff className="w-3 h-3 shrink-0" strokeWidth={2} />
-              <span>Diff</span>
-            </button>
-            <button
               data-testid="restore-action"
               onClick={() => { void onRestore?.() }}
               disabled={restoreDisabled}
@@ -1521,8 +1567,9 @@ export function FileSidebar({
             </button>
             {isGitWorkspace && (
               <button
+                ref={commitButtonRef}
                 data-testid="commit-action"
-                onClick={() => setShowCommitModal(true)}
+                onClick={openCommitPopup}
                 disabled={!canCommit || isCommitting}
                 aria-label="Commit this file"
                 className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
@@ -1539,65 +1586,79 @@ export function FileSidebar({
         </div>
       )}
 
-      {/* Commit message modal */}
-      {showCommitModal && currentFilePath && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fade-in"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !isCommitting) {
+      {/* Commit popup: composer-style card anchored above the Commit button. */}
+      {showCommitModal && currentFilePath && commitPopupPos && createPortal(
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => {
               setShowCommitModal(false)
               setCommitMessage('')
-            }
-          }}
-        >
-          <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-md w-full p-5 space-y-4 text-[var(--text)]">
-            <div className="space-y-1">
-              <h3 className="text-sm font-semibold text-[var(--text-heading)]">
-                Commit {currentFilePath.split('/').pop() || currentFilePath}?
-              </h3>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Saves the current version of this file to Git history. Other files are untouched.
-              </p>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                void handleConfirmCommit()
-              }}
-              className="space-y-4"
-            >
-              <input
-                autoFocus
-                value={commitMessage}
-                onChange={(e) => setCommitMessage(e.target.value)}
-                placeholder="Describe this change… (optional)"
-                aria-label="Commit message"
+            }}
+          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleConfirmCommit()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isCommitting) {
+                setShowCommitModal(false)
+                setCommitMessage('')
+              }
+            }}
+            style={{
+              position: 'fixed',
+              left: commitPopupPos.left,
+              bottom: commitPopupPos.bottom,
+              width: commitPopupPos.width,
+            }}
+            className="z-50 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-[14px] pt-3 px-3 pb-2 flex flex-col shadow-[0_2px_8px_rgba(0,0,0,0.06)] animate-scale-in"
+          >
+            <div className="flex items-center gap-1.5 pb-2">
+              <GitCommitHorizontal className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={2} />
+              <span className="min-w-0 truncate text-[11px] font-medium text-[var(--text-heading)]">
+                Commit {currentFilePath.split('/').pop() || currentFilePath}
+              </span>
+              <span className="flex-1" />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCommitModal(false)
+                  setCommitMessage('')
+                }}
                 disabled={isCommitting}
-                className="w-full h-9 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2.5 text-[12px] text-[var(--text)] outline-none focus:border-[var(--text-secondary)]"
-              />
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCommitModal(false)
-                    setCommitMessage('')
-                  }}
-                  disabled={isCommitting}
-                  className="px-3 py-1.5 rounded-[6px] text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCommitting}
-                  className="px-3 py-1.5 rounded-[6px] text-[11px] font-medium bg-[var(--accent-brown)] text-[var(--text-inverse)] hover:bg-[var(--accent-brown-hover)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isCommitting ? 'Committing…' : 'Commit'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                aria-label="Close commit popup"
+                className="flex items-center justify-center w-5 h-5 rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <input
+              autoFocus
+              value={commitMessage}
+              onChange={(e) => setCommitMessage(e.target.value)}
+              placeholder="Describe this change… (optional)"
+              aria-label="Commit message"
+              disabled={isCommitting}
+              className="w-full bg-transparent border-0 p-0 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            />
+            <div className="flex items-center justify-between pt-2 select-none">
+              <span className="min-w-0 truncate text-[10px] text-[var(--text-muted)]">
+                Only this file · defaults to “Update {(currentFilePath.split('/').pop() || currentFilePath)}”
+              </span>
+              <button
+                type="submit"
+                disabled={isCommitting}
+                aria-label="Commit"
+                className="flex items-center justify-center w-6 h-6 shrink-0 rounded-full bg-[var(--accent-brown)] text-[var(--text-inverse)] hover:bg-[var(--accent-brown-hover)] transition-all cursor-pointer active:scale-[0.9] disabled:bg-[var(--bg-disabled)] disabled:text-[var(--text-disabled)] disabled:cursor-not-allowed ml-2"
+              >
+                <ArrowUp size={12} strokeWidth={2.5} />
+              </button>
+            </div>
+          </form>
+        </>,
+        document.body
       )}
 
       {/* New file modal */}
