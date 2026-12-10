@@ -615,6 +615,51 @@ def commit_git_file(workspace_root: Path, rel_path: str, message: str) -> Dict[s
     return {"success": True, "is_git": True, "path": rel_path, "commit": commit_hash}
 
 
+def commit_git_workspace(workspace_root: Path, message: str) -> Dict[str, Any]:
+    """Commit every change in the workspace (git add -A, then commit)."""
+    msg = message.strip()
+    if not msg:
+        raise ValueError("Commit message is required")
+
+    _ensure_git_author_config(subprocess, "git", workspace_root)
+
+    res_add = subprocess.run(
+        ["git", "add", "-A"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_add.returncode != 0:
+        raise RuntimeError(f"Git add failed: {res_add.stderr or res_add.stdout}")
+
+    res_commit = subprocess.run(
+        ["git", "commit", "-m", msg],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_commit.returncode != 0:
+        raise RuntimeError(f"Git commit failed: {res_commit.stderr or res_commit.stdout}")
+
+    res_hash = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=5,
+    )
+    commit_hash = res_hash.stdout.strip() if res_hash.returncode == 0 else ""
+    return {"success": True, "is_git": True, "path": None, "commit": commit_hash}
+
+
 def delete_git_file(workspace_root: Path, rel_path: str) -> bool:
     """Stage deletion of a tracked file in git."""
     res = subprocess.run(

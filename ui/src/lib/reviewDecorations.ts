@@ -155,7 +155,8 @@ function actionElement(hunkId: string, handlers: ReviewDecorationHandlers): HTML
   accept.type = 'button'
   accept.className = 'dv-btn dv-btn-accept'
   accept.setAttribute('aria-label', `Accept changes (${hunkId})`)
-  accept.innerHTML = `${SVG_CHECK}<span>Accept</span>`
+  accept.title = 'Accept changes'
+  accept.innerHTML = SVG_CHECK
   accept.addEventListener('mousedown', (e) => e.preventDefault())
   accept.addEventListener('click', (e) => {
     e.preventDefault()
@@ -167,7 +168,8 @@ function actionElement(hunkId: string, handlers: ReviewDecorationHandlers): HTML
   reject.type = 'button'
   reject.className = 'dv-btn dv-btn-reject'
   reject.setAttribute('aria-label', `Reject changes (${hunkId})`)
-  reject.innerHTML = `${SVG_X}<span>Reject</span>`
+  reject.title = 'Reject changes'
+  reject.innerHTML = SVG_X
   reject.addEventListener('mousedown', (e) => e.preventDefault())
   reject.addEventListener('click', (e) => {
     e.preventDefault()
@@ -246,7 +248,6 @@ export function buildReviewDecorations(
       if (normalizePlain(bp.plain) === normalizePlain(cb.text)) continue
       const wd = wordDiff(bp.plain, cb.text)
       pushGhost(bp, cb.pos, wd.removed)
-      decorations.push(Decoration.node(cb.pos, cb.endPos, { class: 'review-add-block' }))
       for (const range of wd.added) {
         const from = cb.charPos[range.start]
         const toChar = cb.charPos[range.end - 1]
@@ -255,10 +256,9 @@ export function buildReviewDecorations(
       }
     }
 
-    // Extra current blocks (pure insertions): whole-block tint + word marks.
+    // Extra current blocks (pure insertions): word marks only.
     for (let k = pairCount; k < groupCur.length; k++) {
       const cb = groupCur[k]
-      decorations.push(Decoration.node(cb.pos, cb.endPos, { class: 'review-add-block' }))
       const wd = wordDiff('', cb.text)
       for (const range of wd.added) {
         const from = cb.charPos[range.start]

@@ -32,6 +32,10 @@ class CommitFileRequest(BaseModel):
     message: str
 
 
+class CommitWorkspaceRequest(BaseModel):
+    message: str
+
+
 def _resolve_existing_dir(raw: str | None) -> Path:
     """Validate a workspace path argument: absolute, resolvable, an existing
     directory. Shared by the git endpoints so their 400s stay identical."""
@@ -177,6 +181,27 @@ def commit_file(req: CommitFileRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
         logger.exception("Failed to commit file")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.post("/commit-all")
+def commit_workspace(req: CommitWorkspaceRequest):
+    """Commit every change in the workspace."""
+    try:
+        res = storage.commit_workspace(req.message)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to commit."))
+        return res
+    except HTTPException:
+        raise
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to commit workspace")
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 

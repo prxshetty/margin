@@ -9,7 +9,6 @@ import {
   FilePlus,
   FolderPlus,
   MoreHorizontal,
-  PanelRight,
   Pencil,
   Trash2,
   Plus,
@@ -352,8 +351,6 @@ async function syncAfterFileDelete(
 
 export function FileSidebar({
   onSaveCurrentFile,
-  aiPanelOpen,
-  setAiPanelOpen,
   onStage,
   onUnstage,
   onToggleDiff,
@@ -374,8 +371,6 @@ export function FileSidebar({
   onSaveCurrentFile?: () => Promise<boolean | void>
   filesPanelOpen?: boolean
   setFilesPanelOpen?: (open: boolean) => void
-  aiPanelOpen?: boolean
-  setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
   onToggleDiff?: () => void | Promise<void>
@@ -1091,6 +1086,7 @@ export function FileSidebar({
 
   const [showCommitModal, setShowCommitModal] = useState(false)
   const [commitMessage, setCommitMessage] = useState('')
+  const [commitScope, setCommitScope] = useState<'file' | 'all'>('file')
   const [isCommitting, setIsCommitting] = useState(false)
   const commitButtonRef = useRef<HTMLButtonElement>(null)
   const [commitPopupPos, setCommitPopupPos] = useState<{ left: number; bottom: number; width: number } | null>(null)
@@ -1105,14 +1101,19 @@ export function FileSidebar({
         width,
       })
     }
+    const st = useEditorStore.getState()
+    const curStatus = st.currentFilePath ? st.fileStatusMap[st.currentFilePath] : undefined
+    setCommitScope(curStatus && curStatus !== 'clean' ? 'file' : 'all')
     setShowCommitModal(true)
-  }, [setCommitPopupPos, setShowCommitModal])
+  }, [setCommitPopupPos, setShowCommitModal, setCommitScope])
   const canCommit = Boolean(currentFilePath) && currentStatus !== undefined && currentStatus !== 'clean'
+  const anyChanges = Object.values(fileStatusMap).some((s) => s !== 'clean')
 
   const handleConfirmCommit = useCallback(async () => {
     const path = currentFilePath
     if (!path || isCommitting) return
-    const message = commitMessage.trim() || `Update ${path.split('/').pop() || path}`
+    const fileName = path.split('/').pop() || path
+    const message = commitMessage.trim() || (commitScope === 'all' ? 'Update workspace' : `Update ${fileName}`)
     if (refuseWhileAiBusy()) return
     setIsCommitting(true)
     try {
@@ -1123,20 +1124,30 @@ export function FileSidebar({
           return
         }
       }
-      const res = await fetch(`${API_BASE}/api/workspace/commit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, message }),
-        signal: AbortSignal.timeout(15000),
-      })
+      const res = commitScope === 'all'
+        ? await fetch(`${API_BASE}/api/workspace/commit-all`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message }),
+            signal: AbortSignal.timeout(15000),
+          })
+        : await fetch(`${API_BASE}/api/workspace/commit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path, message }),
+            signal: AbortSignal.timeout(15000),
+          })
       if (!res.ok) {
         const err = await res.json().catch(() => null)
         toast.error(`Failed to commit: ${err?.detail || res.statusText}`)
         return
       }
       const data = await res.json().catch(() => ({}))
-      const fileName = path.split('/').pop() || path
-      toast.success(data.commit ? `Committed ${fileName} · ${data.commit}` : `Committed ${fileName}`)
+      toast.success(
+        commitScope === 'all'
+          ? (data.commit ? `Committed all changes · ${data.commit}` : 'Committed all changes')
+          : (data.commit ? `Committed ${fileName} · ${data.commit}` : `Committed ${fileName}`)
+      )
       const store = useEditorStore.getState()
       store.setOpenedFiles(
         store.openedFiles.map((f) => (f.path === path ? { ...f, tracked: true } : f))
@@ -1150,7 +1161,7 @@ export function FileSidebar({
     } finally {
       setIsCommitting(false)
     }
-  }, [currentFilePath, commitMessage, isCommitting, onSaveCurrentFile, setShowCommitModal, setCommitMessage])
+  }, [currentFilePath, commitMessage, commitScope, isCommitting, onSaveCurrentFile, setShowCommitModal, setCommitMessage])
 
   const profiles = settings?.workspace_profiles || []
   const activeName = (() => {
@@ -1332,9 +1343,9 @@ export function FileSidebar({
                 aria-label="Toggle diff mode"
                 aria-pressed={diffMode}
                 data-tip="Toggle diff mode"
-                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                   diffMode
-                    ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
+                    ? 'text-[var(--accent-brown)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
                   }`}
               >
@@ -1378,22 +1389,6 @@ export function FileSidebar({
                 </>
               )}
             </div>
-            {/* AI assist toggle lives here now (right sidebar panel). */}
-            {setAiPanelOpen && (
-              <button
-                onClick={() => setAiPanelOpen?.(!aiPanelOpen)}
-                aria-label={aiPanelOpen ? 'Hide AI assist' : 'Show AI assist'}
-                aria-pressed={Boolean(aiPanelOpen)}
-                data-tip={aiPanelOpen ? 'Hide AI assist' : 'Show AI assist'}
-                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                  aiPanelOpen
-                    ? 'text-[var(--accent-brown)] bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-                  }`}
-              >
-                <PanelRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -1605,10 +1600,10 @@ export function FileSidebar({
                 ref={commitButtonRef}
                 data-testid="commit-action"
                 onClick={openCommitPopup}
-                disabled={!canCommit || isCommitting}
+                disabled={!(canCommit || anyChanges) || isCommitting}
                 aria-label="Commit this file"
                 className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                  !canCommit || isCommitting
+                  !(canCommit || anyChanges) || isCommitting
                     ? 'text-[var(--text-disabled)] cursor-not-allowed'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
                 }`}
@@ -1653,7 +1648,7 @@ export function FileSidebar({
             <div className="flex items-center gap-1.5 pb-2">
               <GitCommitHorizontal className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={2} />
               <span className="min-w-0 truncate text-[11px] font-medium text-[var(--text-heading)]">
-                Commit {currentFilePath.split('/').pop() || currentFilePath}
+                {commitScope === 'all' ? 'Commit all changes' : `Commit ${currentFilePath.split('/').pop() || currentFilePath}`}
               </span>
               <span className="flex-1" />
               <button
@@ -1673,14 +1668,29 @@ export function FileSidebar({
               autoFocus
               value={commitMessage}
               onChange={(e) => setCommitMessage(e.target.value)}
-              placeholder="Describe this change… (optional)"
+              placeholder={commitScope === 'all' ? 'Update workspace…' : `Update ${currentFilePath.split('/').pop() || currentFilePath}…`}
               aria-label="Commit message"
               disabled={isCommitting}
               className="w-full bg-transparent border-0 p-0 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
             />
             <div className="flex items-center justify-between pt-2 select-none">
-              <span className="min-w-0 truncate text-[10px] text-[var(--text-muted)]">
-                Only this file · defaults to “Update {(currentFilePath.split('/').pop() || currentFilePath)}”
+              <span className="flex items-center rounded-[7px] bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Commit scope">
+                {(['file', 'all'] as const).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    aria-pressed={commitScope === scope}
+                    onClick={() => setCommitScope(scope)}
+                    disabled={isCommitting}
+                    className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                      commitScope === scope
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {scope === 'file' ? 'This file' : 'All changes'}
+                  </button>
+                ))}
               </span>
               <button
                 type="submit"

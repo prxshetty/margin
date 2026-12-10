@@ -1662,10 +1662,6 @@ body {
 .dv-btn-reject:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border-subtle)); }
 
 /* Live-editor review decorations: word marks + ghost removals. */
-.review-add-block {
-  background: color-mix(in srgb, var(--dr-add) 10%, transparent);
-  border-radius: 4px;
-}
 .review-add-word {
   background: color-mix(in srgb, var(--dr-add) 34%, transparent);
   border-radius: 3px;

@@ -58,6 +58,33 @@ def test_commit_second_change_updates_head(git_workspace):
     assert _git(git_workspace, "log", "-1", "--pretty=%s").stdout.strip() == "Revise chapter"
 
 
+def test_commit_all_commits_every_change(git_workspace):
+    (git_workspace / "a.md").write_text("alpha\n", encoding="utf-8")
+    (git_workspace / "b.md").write_text("beta\n", encoding="utf-8")
+
+    res = client.post(
+        "/api/workspace/commit-all",
+        json={"message": "Add both chapters"},
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["commit"]
+    assert _git(git_workspace, "log", "-1", "--pretty=%s").stdout.strip() == "Add both chapters"
+    assert _git(git_workspace, "status", "--porcelain").stdout.strip() == ""
+
+
+def test_commit_all_with_no_changes_is_a_clean_400(git_workspace):
+    doc = git_workspace / "a.md"
+    doc.write_text("alpha\n", encoding="utf-8")
+    client.post("/api/workspace/commit-all", json={"message": "Add a"})
+
+    res = client.post(
+        "/api/workspace/commit-all",
+        json={"message": "Nothing new"},
+    )
+    assert res.status_code == 400
+
+
 def test_commit_requires_message(git_workspace):
     (git_workspace / "chapter.md").write_text("text\n", encoding="utf-8")
     res = client.post(

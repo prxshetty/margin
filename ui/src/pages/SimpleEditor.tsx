@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { PanelLeft } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Check, ChevronDown } from 'lucide-react'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
@@ -290,6 +291,78 @@ export default function SimpleEditor() {
   useEffect(() => {
     panelWidthRef.current = panelWidth
   }, [panelWidth])
+
+  // Panels dropdown (workspace-select styling) + peek-to-reveal: when the
+  // files sidebar is collapsed, the dropdown shows briefly, fades away, and
+  // returns while the pointer rests near the editor's left edge.
+  const [showPanelsMenu, setShowPanelsMenu] = useState(false)
+  const [panelsPos, setPanelsPos] = useState<{ left: number; top: number; minWidth: number } | null>(null)
+  const panelsButtonRef = useRef<HTMLButtonElement>(null)
+  const panelsMenuRef = useRef<HTMLDivElement>(null)
+  const [peekVisible, setPeekVisible] = useState(false)
+  const peekTimerRef = useRef<number | null>(null)
+
+  const clearPeekTimer = useCallback(() => {
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current)
+      peekTimerRef.current = null
+    }
+  }, [])
+  const scheduleHidePeek = useCallback(() => {
+    clearPeekTimer()
+    peekTimerRef.current = window.setTimeout(() => setPeekVisible(false), 2000)
+  }, [clearPeekTimer])
+  const showPeek = useCallback(() => {
+    clearPeekTimer()
+    setPeekVisible(true)
+  }, [clearPeekTimer])
+
+  // Adjust during render (codebase pattern): collapsing the files panel
+  // peeks the dropdown controls, which then fade after a couple of seconds.
+  const [prevFilesOpen, setPrevFilesOpen] = useState(filesPanelOpen)
+  if (prevFilesOpen !== filesPanelOpen) {
+    setPrevFilesOpen(filesPanelOpen)
+    setPeekVisible(!filesPanelOpen)
+  }
+
+  useEffect(() => {
+    if (filesPanelOpen || !peekVisible) return
+    const t = window.setTimeout(() => setPeekVisible(false), 2500)
+    return () => window.clearTimeout(t)
+  }, [filesPanelOpen, peekVisible])
+
+  useEffect(() => {
+    if (!showPanelsMenu) return
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (panelsButtonRef.current?.contains(target)) return
+      if (panelsMenuRef.current?.contains(target)) return
+      setShowPanelsMenu(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPanelsMenu(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [showPanelsMenu])
+
+  const togglePanelsMenu = useCallback(() => {
+    setShowPanelsMenu((open) => {
+      if (!open && panelsButtonRef.current) {
+        const rect = panelsButtonRef.current.getBoundingClientRect()
+        setPanelsPos({
+          left: Math.min(rect.left, window.innerWidth - 230),
+          top: rect.bottom + 6,
+          minWidth: Math.max(rect.width, 160),
+        })
+      }
+      return !open
+    })
+  }, [])
 
   const editorContainerRef = useRef<HTMLDivElement>(null)
 
@@ -728,8 +801,6 @@ export default function SimpleEditor() {
             onSaveCurrentFile={handleSave}
             filesPanelOpen={filesPanelOpen}
             setFilesPanelOpen={setFilesPanelOpen}
-            aiPanelOpen={panelOpen}
-            setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
             onUnstage={handleUnstage}
             onToggleDiff={handleToggleDiffMode}
@@ -764,30 +835,61 @@ export default function SimpleEditor() {
 
       {/* Floating Manuscript Editor Card */}
       <div className="editor-card flex-1 bg-[var(--bg)] border border-[var(--border-subtle)] rounded-[14px] shadow-[0_2px_8px_rgba(0,0,0,0.03),0_16px_48px_rgba(0,0,0,0.06)] flex flex-col overflow-hidden min-w-0 select-text animate-scale-in relative">
-        {/* Floating layout controls: files panel + AI assist */}
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5">
-          {filesPanelOpen ? (
-            <button
-              onClick={() => setFilesPanelOpen(false)}
-              aria-label="Hide files panel"
-              aria-pressed
-              data-tip="Hide files panel"
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+        {/* Peek zone: hovering the editor's left edge reveals panel controls
+            while the files sidebar is collapsed. */}
+        {!filesPanelOpen && (
+          <div
+            className="absolute left-0 top-0 bottom-0 w-6 z-10"
+            onMouseEnter={showPeek}
+            onMouseLeave={scheduleHidePeek}
+          />
+        )}
+
+        {/* Panels dropdown (workspace-select styling): toggles both sidebars. */}
+        <div
+          className="absolute top-4 left-4 z-20 transition-opacity duration-200"
+          style={{
+            opacity: filesPanelOpen || peekVisible || showPanelsMenu ? 1 : 0,
+            pointerEvents: filesPanelOpen || peekVisible || showPanelsMenu ? 'auto' : 'none',
+          }}
+          onMouseEnter={showPeek}
+          onMouseLeave={scheduleHidePeek}
+        >
+          <button
+            ref={panelsButtonRef}
+            onClick={togglePanelsMenu}
+            aria-label="Panels"
+            aria-expanded={showPanelsMenu}
+            data-tip="Show or hide panels"
+            className={`flex items-center gap-1.5 px-1.5 py-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${showPanelsMenu ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]' : ''}`}
+          >
+            <span className="font-sans font-medium text-[12px]">Panels</span>
+            <ChevronDown className={`w-3 h-3 shrink-0 transition-transform duration-150 ${showPanelsMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+          </button>
+          {showPanelsMenu && panelsPos && createPortal(
+            <div
+              ref={panelsMenuRef}
+              style={{ left: `${panelsPos.left}px`, top: `${panelsPos.top}px`, minWidth: `${panelsPos.minWidth}px` }}
+              className="fixed z-50 w-52 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5"
             >
-              <PanelLeft className="w-3.5 h-3.5" strokeWidth={2} />
-            </button>
-          ) : (
-            <button
-              onClick={() => setFilesPanelOpen(true)}
-              aria-label="Show files panel"
-              data-tip="Show files panel"
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <path d="M9 3v18" />
-              </svg>
-            </button>
+              <button
+                onClick={() => setFilesPanelOpen(!filesPanelOpen)}
+                aria-pressed={filesPanelOpen}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+              >
+                <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">Files Panel</span>
+                {filesPanelOpen && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
+              </button>
+              <button
+                onClick={() => setPanelOpen(!panelOpen)}
+                aria-pressed={panelOpen}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+              >
+                <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">AI Assist</span>
+                {panelOpen && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
+              </button>
+            </div>,
+            document.body
           )}
         </div>
 

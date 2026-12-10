@@ -1,6 +1,7 @@
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import { createPortal } from 'react-dom'
+import { PluginKey } from '@tiptap/pm/state'
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom'
 import StarterKit from '@tiptap/starter-kit'
 import { useEditorStore } from '../../stores/editorStore'
@@ -224,12 +225,24 @@ export function NovelEditor({
         useEditorStore.getState().setManifestIssues(curPath, issues)
       }
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
       if (isDeleted || !editor.isEditable) return
       // Only propagate changes that come from the USER typing, not from us.
       if (isProgrammaticUpdateRef.current) return
       const activePath = useEditorStore.getState().currentFilePath
       if (activePath !== lastPathRef.current) return
+
+      // Undo/redo rewinds the document past recorded review decisions (e.g.
+      // Ctrl+Z after a Reject brings the suggestion back). Decisions no
+      // longer describe the text, so reset them to pending and let the
+      // decoration layer re-derive marks from the restored document.
+      const histMeta = transaction.getMeta(new PluginKey('history')) as { redo?: boolean } | undefined
+      if (histMeta && useEditorStore.getState().diffMode) {
+        const reviewState = useReviewStore.getState()
+        if (reviewState.activeKey) {
+          reviewState.updateReview(reviewState.activeKey, { decisions: {} })
+        }
+      }
 
       // Legacy API-mode edits are implicitly accepted when the user types.
       // A harness review is different: its decisions are hunk-level and its
