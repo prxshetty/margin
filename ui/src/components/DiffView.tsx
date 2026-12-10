@@ -8,7 +8,7 @@ import {
   reviewKey,
   splitLines,
 } from '../lib/diffReview'
-import { applyHunkDecision } from '../lib/applyHarnessResult'
+import { applyHunkDecision, writeToEditor } from '../lib/applyHarnessResult'
 import { useReviewStore } from '../stores/reviewStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
@@ -17,9 +17,12 @@ interface DiffViewProps {
   filePath: string
   baseContent: string
   baseLabel: string
+  baseSource: 'head' | 'index' | null
+  isGitWorkspace?: boolean
   content: string
   onClose: () => void
   onOpenReview?: () => void
+  onChangeBase?: (source: 'head' | 'index') => void
 }
 
 const DECISION_LABEL: Record<string, string> = {
@@ -35,11 +38,12 @@ type Segment =
 /**
  * Full-pane diff mode, VS Code style for prose: the whole manuscript stays in
  * place and changes are colored passages inside it (added highlighted,
- * removed struck through), instead of detached hunk snippets. When an AI
- * review is active for this file, Accept / Reject / Edit sit inline at each
- * change; a manual diff is read-only.
+ * removed struck through). Unchanged/added passages are click-to-edit so a
+ * writer can keep writing here; removed passages are read-only ghosts. When
+ * an AI review is active, Accept / Reject / Edit sit inline at each change
+ * instead of paragraph editing.
  */
-export function DiffView({ filePath, baseContent, baseLabel, content, onClose, onOpenReview }: DiffViewProps) {
+export function DiffView({ filePath, baseContent, baseLabel, baseSource, isGitWorkspace, content, onClose, onOpenReview, onChangeBase }: DiffViewProps) {
   const previewHunks = useMemo(() => diffHunks(baseContent, content), [baseContent, content])
   const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath
 
@@ -50,6 +54,7 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
   )
   const review = useReviewStore((s) => s.reviews[key])
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState<{ curIdx: number; draft: string } | null>(null)
 
   const hunks = review?.hunks ?? previewHunks
   const counts = review
@@ -75,6 +80,14 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
     return out
   }, [baseContent, hunks])
 
+  const canEdit = !review
+  const commitEdit = (curIdx: number, draft: string) => {
+    const lines = splitLines(content)
+    lines.splice(curIdx, 1, ...draft.split('\n'))
+    writeToEditor(lines.join('\n'))
+    setEditing(null)
+  }
+
   const decide = async (hunk: DiffHunk, decision: 'accepted' | 'rejected' | 'edited', editedContent?: string) => {
     if (!review || busy) return
     setBusy(true)
@@ -96,6 +109,43 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // Index into the current document lines, in render order. Unchanged and
+  // added lines consume an index; removed (ghost) lines do not.
+  let curIdx = 0
+  const renderLine = (kind: 'ctx' | 'add' | 'del', text: string, lineKey: string) => {
+    const idx = kind === 'del' ? null : curIdx++
+    if (canEdit && idx !== null && editing?.curIdx === idx) {
+      return (
+        <div key={lineKey} className="dv-edit">
+          <textarea
+            className="dv-edit-input"
+            aria-label="Edit this passage"
+            value={editing.draft}
+            autoFocus
+            onChange={(e) => setEditing({ curIdx: idx, draft: e.target.value })}
+            rows={Math.max(2, Math.min(8, editing.draft.split('\n').length))}
+          />
+          <div className="dv-edit-actions">
+            <button type="button" className="dv-btn dv-btn-accept" onClick={() => commitEdit(idx, editing.draft)}>
+              Done
+            </button>
+            <button type="button" className="dv-btn" onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <p
+        key={lineKey}
+        className={`dv-line is-${kind}${canEdit && idx !== null ? ' is-editable' : ''}`}
+        onClick={canEdit && idx !== null ? () => setEditing({ curIdx: idx, draft: text }) : undefined}
+        title={canEdit && idx !== null ? 'Click to edit in diff view' : undefined}
+      >
+        {text || '\u00a0'}
+      </p>
+    )
+  }
+
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-[var(--bg)] animate-fade-in">
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--border-subtle)] shrink-0">
@@ -112,6 +162,25 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
         <span className="rounded-[6px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
           vs {baseLabel}
         </span>
+        {isGitWorkspace && baseSource && onChangeBase && (
+          <span className="flex items-center rounded-[7px] bg-[var(--bg-hover)] p-0.5" role="group" aria-label="Comparison baseline">
+            {(['head', 'index'] as const).map((src) => (
+              <button
+                key={src}
+                type="button"
+                aria-pressed={baseSource === src}
+                onClick={() => onChangeBase(src)}
+                className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                  baseSource === src
+                    ? 'bg-[var(--bg)] text-[var(--text-heading)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                }`}
+              >
+                {src === 'head' ? 'HEAD' : 'Staged'}
+              </button>
+            ))}
+          </span>
+        )}
         <span className="flex-1" />
         <span className="font-mono text-[11px]" aria-label={`${counts.added} additions, ${counts.removed} deletions`}>
           <b className="text-[var(--dr-add-ink)]">+{counts.added}</b>
@@ -140,18 +209,12 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
           ) : (
             segments.map((seg, i) => seg.kind === 'equal' ? (
               <div key={`eq-${i}`}>
-                {seg.lines.map((line, j) => (
-                  <p key={j} className="dv-line is-ctx">{line || '\u00a0'}</p>
-                ))}
+                {seg.lines.map((line, j) => renderLine('ctx', line, `eq-${i}-${j}`))}
               </div>
             ) : (
               <div key={seg.hunk.id} className="dv-change">
-                {seg.hunk.baseLines.map((line, j) => (
-                  <p key={`del-${j}`} className="dv-line is-del">{line || '\u00a0'}</p>
-                ))}
-                {seg.hunk.currentLines.map((line, j) => (
-                  <p key={`add-${j}`} className="dv-line is-add">{line || '\u00a0'}</p>
-                ))}
+                {seg.hunk.baseLines.map((line, j) => renderLine('del', line, `del-${j}`))}
+                {seg.hunk.currentLines.map((line, j) => renderLine('add', line, `add-${j}`))}
                 {review && (
                   <HunkDecisionRow
                     hunk={seg.hunk}

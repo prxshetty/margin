@@ -21,6 +21,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy } from '../lib/aiRunGuard'
+import { countReview, diffHunks } from '../lib/diffReview'
 import { prepareWorkspaceSwitch, detachOpenFile } from '../lib/workspaceSwitch'
 import { refreshWorkspaceStatus, normalizeMarkdownText, syncManifestFile } from '../lib/workspaceStatus'
 import { formatManifestTooltip, isManifestPath } from '../lib/manifestValidator'
@@ -502,10 +503,64 @@ export function FileSidebar({
     if (!diffMode) return openedFiles
     return openedFiles.filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? ''))
   }, [diffMode, openedFiles, fileStatusMap])
-  const changedCount = useMemo(
-    () => openedFiles.filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? '')).length,
-    [openedFiles, fileStatusMap]
-  )
+  // Per-file +N/−M for diff-mode rows, computed against the same baseline
+  // the diff pane defaults to (staged, falling back to HEAD when equal).
+  const [diffCounts, setDiffCounts] = useState<Record<string, { added: number; removed: number }>>({})
+  useEffect(() => {
+    if (!diffMode) return
+    let active = true
+    const paths = openedFiles
+      .filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? ''))
+      .map((f) => f.path)
+    const fetchCounts = async (p: string) => {
+      try {
+        const fileRes = await fetch(`${API_BASE}/api/workspace/files/${encodeURIComponent(p)}`, {
+          signal: AbortSignal.timeout(8000),
+        })
+        if (!fileRes.ok) return null
+        const { content } = await fileRes.json()
+        const getBase = async (src: 'index' | 'head'): Promise<string | null> => {
+          const r = await fetch(
+            `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(p)}&source=${src}`,
+            { signal: AbortSignal.timeout(8000) }
+          )
+          if (!r.ok) return null
+          const d = await r.json()
+          return d.has_base && d.base_content != null ? (d.base_content as string) : null
+        }
+        let base = await getBase('index')
+        const indexEqualsContent = base !== null
+          && normalizeMarkdownText(base) === normalizeMarkdownText(content ?? '')
+        if (base === null || indexEqualsContent) {
+          const headBase = await getBase('head')
+          if (headBase !== null) {
+            base = headBase
+          } else {
+            // No committed version (new file): count against empty so a
+            // staged new file reads as all additions, not +0 −0.
+            base = ''
+          }
+        }
+        if (typeof content !== 'string') return null
+        const c = countReview(diffHunks(base, content), {})
+        return { added: c.added, removed: c.removed }
+      } catch {
+        return null
+      }
+    }
+    void (async () => {
+      const entries = await Promise.all(
+        paths.map(async (p) => [p, await fetchCounts(p)] as const)
+      )
+      if (!active) return
+      setDiffCounts(() => {
+        const next: Record<string, { added: number; removed: number }> = {}
+        for (const [p, c] of entries) if (c) next[p] = c
+        return next
+      })
+    })()
+    return () => { active = false }
+  }, [diffMode, openedFiles, fileStatusMap])
 
   const treeNodes = useMemo(() => {
     return buildTree(sidebarFiles)
@@ -1222,13 +1277,6 @@ export function FileSidebar({
       {/* File list — always show section headers once a workspace is linked */}
       {!loading && workspaceDir && (
         <div className="flex flex-col gap-0">
-          {diffMode && (
-            <p className="px-1 pb-1.5 text-[10px] font-sans text-[var(--text-muted)] select-none animate-fade-in">
-              {changedCount === 0
-                ? 'No changed files'
-                : `${changedCount} changed file${changedCount === 1 ? '' : 's'} — pick one to see its diff`}
-            </p>
-          )}
           {rootFiles.length > 0 && (
             <div className="flex flex-col gap-0">
               {rootFiles.map((file) => (
@@ -1240,6 +1288,7 @@ export function FileSidebar({
                   onRename={handleRenameFile}
                   onRowMenu={(e) => openRowMenu(e, { file: file.path })}
                   rename={inlineRenameProps}
+                  diffCounts={diffMode ? diffCounts[file.path] ?? null : undefined}
                 />
               ))}
             </div>
@@ -1256,6 +1305,7 @@ export function FileSidebar({
               handleRenameFile={handleRenameFile}
               onRowMenu={openRowMenu}
               rename={inlineRenameProps}
+              diffCounts={diffMode ? diffCounts : undefined}
               guides={[]}
               isLast={i === treeNodes.length - 1}
             />
@@ -1559,6 +1609,7 @@ function TreeNodeComponent({
   handleRenameFile,
   onRowMenu,
   rename,
+  diffCounts,
   guides = [],
   isLast = true,
 }: {
@@ -1570,6 +1621,7 @@ function TreeNodeComponent({
   handleRenameFile?: (path: string) => void
   onRowMenu: (e: React.MouseEvent, target: { folder: string } | { file: string }) => void
   rename: InlineRenameProps
+  diffCounts?: Record<string, { added: number; removed: number }>
   guides?: boolean[]
   isLast?: boolean
 }) {
@@ -1600,6 +1652,7 @@ function TreeNodeComponent({
         onRename={handleRenameFile}
         onRowMenu={(e) => onRowMenu(e, { file: node.file.path })}
         rename={rename}
+        diffCounts={diffCounts ? diffCounts[node.file.path] ?? null : undefined}
         guides={guides}
         isLast={isLast}
       />
@@ -1637,6 +1690,7 @@ function TreeNodeComponent({
               handleRenameFile={handleRenameFile}
               onRowMenu={onRowMenu}
               rename={rename}
+              diffCounts={diffCounts}
               guides={[...guides, i < node.children.length - 1]}
               isLast={i === node.children.length - 1}
             />
@@ -1662,6 +1716,7 @@ function FileRow({
   onRename,
   onRowMenu,
   rename,
+  diffCounts,
   guides = [],
   isLast = true,
 }: {
@@ -1671,6 +1726,8 @@ function FileRow({
   onRename?: (path: string) => void
   onRowMenu: (e: React.MouseEvent) => void
   rename: InlineRenameProps
+  /** Diff mode only: +N/−M counts replace the status dot while loading (null). */
+  diffCounts?: { added: number; removed: number } | null
   guides?: boolean[]
   isLast?: boolean
 }) {
@@ -1727,7 +1784,16 @@ function FileRow({
             <AlertTriangle size={12} className="stroke-[2.2]" />
           </span>
         )}
-        {indicator && <StatusIndicatorBadge indicator={indicator} />}
+        {diffCounts ? (
+          <span
+            className="shrink-0 font-mono text-[10px] leading-none"
+            aria-label={`${diffCounts.added} additions, ${diffCounts.removed} deletions`}
+          >
+            <b className="font-medium text-[var(--dr-add-ink)]">+{diffCounts.added}</b>
+            {' '}
+            <b className="font-medium text-[var(--dr-del-ink)]">−{diffCounts.removed}</b>
+          </span>
+        ) : indicator && <StatusIndicatorBadge indicator={indicator} />}
         {!isDeleted && (
           <button
             onClick={onRowMenu}

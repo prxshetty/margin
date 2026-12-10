@@ -1657,6 +1657,9 @@ body {
   background: var(--dr-add-bg);
   border-radius: 3px;
 }
+.dv-line.is-editable { cursor: text; border-radius: 3px; }
+.dv-line.is-editable:hover { background: var(--bg-hover); }
+.dv-line.is-add.is-editable:hover { background: var(--dr-add-bg); }
 .dv-empty { text-align: center; color: var(--text-muted); font-family: var(--font-ui); font-size: 12px; }
 .dv-actions {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;

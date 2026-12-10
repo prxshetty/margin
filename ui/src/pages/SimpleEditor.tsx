@@ -153,7 +153,7 @@ export default function SimpleEditor() {
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
   const [isUnstaging, setIsUnstaging] = useState(false)
-  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string } | null>(null)
+  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | null } | null>(null)
   const [diffMode, setDiffMode] = useState(false)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
@@ -532,46 +532,84 @@ export default function SimpleEditor() {
     }
   }, [currentFilePath, isGitWorkspace])
 
-  const handleOpenDiff = useCallback(async (targetPath?: string) => {
+  const handleOpenDiff = useCallback(async (targetPath?: string, sourceOverride?: 'head' | 'index') => {
     // Read fresh state: after a file switch the closure still names the old
     // file, but the store already holds the newly selected one.
     const store = useEditorStore.getState()
     const path = targetPath ?? store.currentFilePath
     if (!path) return
+    // Never render one file's baseline against another file's text: drop any
+    // stale diff for a different file before the async probe below.
+    setDiffState((prev) => (prev && prev.filePath !== path ? null : prev))
     const docContent = path === store.currentFilePath ? store.content : ''
     const pending = store.aiPendingEdit && store.aiPendingEdit.filePath === path
       ? store.aiPendingEdit.previousContent
       : null
-    let base = pending ?? (path === store.currentFilePath ? store.diffBaseContent : null)
-    let label = pending
-      ? 'Before AI edit'
-      : isGitWorkspace
-        ? 'Staged baseline'
-        : 'Snapshot baseline'
 
-    // After staging, the snapshot base equals the document. Compare with the
-    // committed version instead so the user can still see what they changed.
-    if (!pending && (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent))) {
+    const fetchBase = async (source: 'head' | 'index'): Promise<string | null> => {
       try {
         const res = await fetch(
-          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=head`,
+          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=${source}`,
           { signal: AbortSignal.timeout(8000) }
         )
-        if (res.ok) {
-          const data = await res.json()
-          if (data.has_base && data.base_content != null) {
-            base = data.base_content as string
-            label = isGitWorkspace ? 'Git HEAD' : 'Snapshot baseline'
-          }
+        if (!res.ok) return null
+        const data = await res.json()
+        return data.has_base && data.base_content != null ? (data.base_content as string) : null
+      } catch {
+        return null
+      }
+    }
+
+    if (pending) {
+      setDiffState({ filePath: path, baseContent: pending, label: 'Before AI edit', source: null })
+      return
+    }
+
+    let base: string | null
+    let source: 'head' | 'index' | null = sourceOverride ?? 'index'
+    let label = isGitWorkspace ? (source === 'head' ? 'Git HEAD' : 'Staged baseline') : 'Snapshot baseline'
+
+    if (sourceOverride) {
+      base = await fetchBase(sourceOverride)
+      if (base === null) {
+        toast.info(sourceOverride === 'head'
+          ? 'No committed version yet — nothing to compare against HEAD.'
+          : 'Nothing staged yet for this file.')
+        return
+      }
+    } else {
+      base = path === store.currentFilePath ? store.diffBaseContent : null
+      // A file switch resets the cached base to null; fetch the index
+      // baseline directly instead of trusting the (just-cleared) cache.
+      if (base === null) {
+        base = await fetchBase('index')
+      }
+      // After staging, the snapshot base equals the document. Compare with the
+      // committed version instead so the user can still see what they changed.
+      if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent)) {
+        const headBase = await fetchBase('head')
+        if (headBase !== null) {
+          base = headBase
+          source = 'head'
+          label = isGitWorkspace ? 'Git HEAD' : 'Snapshot baseline'
+        } else if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent)) {
+          // No committed version either (new file): diff against empty, so a
+          // staged new file shows as all additions instead of an empty diff.
+          base = ''
+          source = null
+          label = 'New file'
         }
-      } catch { /* keep the current base if the probe fails */ }
+      }
     }
 
     if (base === null) {
       toast.info('No baseline yet — stage or snapshot a version first.')
       return
     }
-    setDiffState({ filePath: path, baseContent: base, label })
+    // The file may have switched again while probing; only open for `path`
+    // if it is still the open file (or no file switch happened).
+    if (useEditorStore.getState().currentFilePath !== path) return
+    setDiffState({ filePath: path, baseContent: base, label, source })
   }, [isGitWorkspace])
 
   const handleToggleDiffMode = useCallback(() => {
@@ -767,14 +805,17 @@ export default function SimpleEditor() {
           </div>
         )}
 
-        {diffState && (
+        {diffState && diffState.filePath === currentFilePath && (
           <DiffView
             filePath={diffState.filePath}
             baseContent={diffState.baseContent}
             baseLabel={diffState.label}
+            baseSource={diffState.source}
+            isGitWorkspace={Boolean(isGitWorkspace)}
             content={content}
             onClose={() => setDiffState(null)}
             onOpenReview={openDiffInReview}
+            onChangeBase={(src) => { void handleOpenDiff(diffState.filePath, src) }}
           />
         )}
       </div>

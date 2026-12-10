@@ -330,7 +330,8 @@ export function refreshReviewHunks(key: string, baseContent: string, currentCont
   })
 }
 
-function writeToEditor(text: string): void {
+/** Push text into the store + live editor without triggering a save echo. */
+export function writeToEditor(text: string): void {
   const s = useEditorStore.getState()
   s.setContent(text)
   if (s.currentFilePath) s.loadFileContent(s.currentFilePath, text)
