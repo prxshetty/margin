@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useEffectEvent, useRef, useCallback, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { AtSign, Check, ChevronDown, ChevronRight, Code2, Eye, Brain, MousePointer2, Settings, Trash2 } from 'lucide-react'
 import { useEditorStore } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -459,8 +460,9 @@ export function SimpleAssist() {
   // by measured space. Selection funnels through the same settings fields
   // the Settings → Endpoints tab writes — one selection model, not two.
   const [showEndpointFlyout, setShowEndpointFlyout] = useState(false)
-  const [endpointFlyoutSide, setEndpointFlyoutSide] = useState<'left' | 'right'>('right')
-  const [endpointFlyoutWidth, setEndpointFlyoutWidth] = useState<number | null>(null)
+  // Portaled to body: the assist panel clips absolutely-positioned children.
+  const [endpointFlyoutPos, setEndpointFlyoutPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null)
+  const endpointFlyoutRef = useRef<HTMLDivElement>(null)
   const harnessMenuRef = useRef<HTMLDivElement>(null)
   const [activeToolRows, setActiveToolRows] = useState<Array<{ tool: string; detail: string }>>([])
   const harnessBaseRef = useRef('')
@@ -486,9 +488,16 @@ export function SimpleAssist() {
   const handleEndpointRowClick = () => {
     if (!showEndpointFlyout) {
       const rect = harnessMenuRef.current?.getBoundingClientRect()
-      const flyoutWidth = rect?.width ?? 180
-      setEndpointFlyoutWidth(flyoutWidth)
-      setEndpointFlyoutSide(rect && rect.right + flyoutWidth + 8 <= window.innerWidth ? 'right' : 'left')
+      if (rect) {
+        const width = rect.width || 180
+        const opensRight = rect.right + width + 8 <= window.innerWidth
+        setEndpointFlyoutPos({
+          left: opensRight ? rect.right + 8 : Math.max(8, rect.left - width - 8),
+          top: rect.top,
+          width,
+          maxHeight: Math.max(160, window.innerHeight - rect.top - 16),
+        })
+      }
     }
     setShowEndpointFlyout(v => !v)
   }
@@ -743,15 +752,29 @@ export function SimpleAssist() {
         setShowFileDropdown(false)
       }
       if (harnessDropdownRef.current && !harnessDropdownRef.current.contains(e.target as Node)) {
-        setShowHarnessDropdown(false)
-        setShowEndpointFlyout(false)
+        if (!endpointFlyoutRef.current || !endpointFlyoutRef.current.contains(e.target as Node)) {
+          setShowHarnessDropdown(false)
+          setShowEndpointFlyout(false)
+        }
       }
     }
-    if (showFileDropdown || showHarnessDropdown) {
+    if (showFileDropdown || showHarnessDropdown || showEndpointFlyout) {
       document.addEventListener('mousedown', handleClickOutside)
     }
     return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [showFileDropdown, showHarnessDropdown])
+  }, [showFileDropdown, showHarnessDropdown, showEndpointFlyout])
+
+  // Portaled menus are position snapshots — dismiss on scroll/resize.
+  useEffect(() => {
+    if (!showEndpointFlyout) return
+    const close = () => setShowEndpointFlyout(false)
+    document.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [showEndpointFlyout])
 
 
 
@@ -1471,8 +1494,18 @@ export function SimpleAssist() {
                     onSelect={() => { updateSettings({ default_harness: h.id }); setShowHarnessDropdown(false); setShowEndpointFlyout(false) }}
                   />
                 ))}
-                {showEndpointFlyout && (
-                  <div style={endpointFlyoutWidth ? { width: `${endpointFlyoutWidth}px` } : undefined} className={`absolute top-0 z-50 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5 ${endpointFlyoutSide === 'right' ? 'left-full ml-1' : 'right-full mr-1'}`}>
+                {showEndpointFlyout && endpointFlyoutPos && createPortal(
+                  <div
+                    ref={endpointFlyoutRef}
+                    style={{
+                      position: 'fixed',
+                      left: endpointFlyoutPos.left,
+                      top: endpointFlyoutPos.top,
+                      width: endpointFlyoutPos.width,
+                      maxHeight: endpointFlyoutPos.maxHeight,
+                    }}
+                    className="z-[70] overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5"
+                  >
                     {endpointEntries.length === 0 ? (
                       <div className="px-2.5 py-1.5 text-[11px] text-[var(--text-muted)]">
                         No endpoints yet
@@ -1521,7 +1554,8 @@ export function SimpleAssist() {
                     >
                       <span className="font-sans font-medium">Manage endpoints</span>
                     </button>
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
             )}
@@ -1654,7 +1688,7 @@ export function SimpleAssist() {
             {showHistoryDropdown && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowHistoryDropdown(false)} />
-                <div className="absolute right-0 top-full mt-1.5 z-50 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-[10px] overflow-hidden shadow-[0_4px_16px_rgba(0,0,0,0.06)] w-[220px] py-1 animate-scale-in">
+                <div className="absolute right-0 top-full mt-1.5 z-50 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-[10px] overflow-hidden w-[220px] py-1 animate-scale-in">
                   {/* Chats / Imagine toggle */}
                   <div className="flex items-center mx-2 mt-1 mb-1 gap-3">
                     {(['chats', 'images'] as const).map((view) => (
