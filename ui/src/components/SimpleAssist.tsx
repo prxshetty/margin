@@ -1660,7 +1660,7 @@ export function SimpleAssist() {
                       <button
                         key={view}
                         onClick={() => handleHistoryViewChange(view)}
-                        className={`relative pb-1 text-[11px] capitalize transition-colors cursor-pointer ${historyView === view
+                        className={`relative flex h-6 items-center text-[11px] capitalize transition-colors cursor-pointer ${historyView === view
                           ? 'text-[var(--text-heading)] font-medium'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)]'
                           }`}
@@ -1730,8 +1730,8 @@ export function SimpleAssist() {
                           Loading…
                         </div>
                       ) : imageLogs.length === 0 ? (
-                        <div className="px-3 py-4 text-center font-sans">
-                          <div className="text-[11px] text-[var(--text-muted)]">No imagines yet</div>
+                        <div className="px-3 py-2 text-center font-sans">
+                          <div className="text-[11px] text-[var(--text-muted)]">No imagines</div>
                         </div>
                       ) : (
                         <>

@@ -11,7 +11,6 @@ import {
   Pencil,
   Trash2,
   Plus,
-  FolderSync,
   AlertTriangle,
   RotateCcw,
 } from 'lucide-react'
@@ -1148,16 +1147,6 @@ export function FileSidebar({
                 </div>
               )}
             </div>
-            <button
-              onClick={() => {
-                setSettingsTab('workspaces')
-                setShowSettings(true)
-              }}
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 bg-[var(--bg-icon)]/20 rounded-[6px] transition-all cursor-pointer active:scale-[0.95]"
-              title="Switch Workspace / Workspace Settings"
-            >
-              <FolderSync className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
           </div>
         )}
       </div>
@@ -1324,53 +1313,44 @@ export function FileSidebar({
         )
       })()}
 
-      {/* Current-file actions stay file-scoped and anchored to the footer. */}
-      <div className="sticky bottom-0 z-10 mt-auto shrink-0 pt-2 pb-1.5 border-t border-[var(--border-sidebar)] bg-[var(--bg-elevated)]/95 backdrop-blur-[2px] select-none">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <span className="text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">Current file</span>
-          {currentFilePath && (
-            <span
-              title={currentFilePath}
-              className="min-w-0 truncate text-[10px] text-[var(--text-secondary)]"
-              style={{ fontFamily: 'var(--font-code)' }}
+      {/* File-scoped Git actions. Native sidebar chrome: a plain bordered row,
+          shown only when there is an active document in the editor. */}
+      {currentFilePath && (
+        <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
+          <div className="flex items-center gap-1.5">
+            <button
+              data-testid="stage-action"
+              onClick={() => { void onStage?.() }}
+              disabled={stageDisabled}
+              aria-label={stageLabel}
+              title={stageTitle || (isGitWorkspace ? 'Stage current changes' : 'Snapshot current baseline')}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                stageDisabled
+                  ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
+              }`}
             >
-              {currentFilePath.split('/').pop() || currentFilePath}
-            </span>
-          )}
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
+              {settings?.show_file_action_labels && <span>{isStaging ? 'Staging…' : stageLabel}</span>}
+            </button>
+            <button
+              data-testid="restore-action"
+              onClick={() => { void onRestore?.() }}
+              disabled={restoreDisabled}
+              aria-label="Restore"
+              title={restoreTitle || 'Restore current file'}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                restoreDisabled
+                  ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--danger)] cursor-pointer'
+              }`}
+            >
+              <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
+              {settings?.show_file_action_labels && <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5 px-1 pt-1.5">
-          <button
-            data-testid="stage-action"
-            onClick={() => { void onStage?.() }}
-            disabled={stageDisabled}
-            aria-label={stageLabel}
-            title={stageTitle || (isGitWorkspace ? 'Stage current changes' : 'Snapshot current baseline')}
-            className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[10px] font-sans font-medium transition-all ${
-              stageDisabled
-                ? 'border border-transparent bg-[var(--bg-disabled)]/40 text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                : 'border border-[var(--border-subtle)] bg-[var(--bg)]/80 text-[var(--text)] hover:border-[var(--text-secondary)] hover:text-[var(--text-heading)] cursor-pointer active:scale-[0.98]'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
-            {settings?.show_file_action_labels && <span>{isStaging ? 'Staging…' : stageLabel}</span>}
-          </button>
-          <button
-            data-testid="restore-action"
-            onClick={() => { void onRestore?.() }}
-            disabled={restoreDisabled}
-            aria-label="Restore"
-            title={restoreTitle || 'Restore current file'}
-            className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[10px] font-sans font-medium transition-all ${
-              restoreDisabled
-                ? 'text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                : 'text-[var(--text-secondary)] hover:text-[var(--danger)] hover:bg-[var(--border-sidebar)]/40 cursor-pointer active:scale-[0.98]'
-            }`}
-          >
-            <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
-            {settings?.show_file_action_labels && <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>}
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* New file modal */}
       {createTargetFolder !== null && (
@@ -1457,15 +1437,15 @@ function FolderRow({
           : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/30 hover:text-[var(--text)]'
           }`}
       >
-        {hasChildren ? (
-          <ChevronDown className={`w-3 h-3 shrink-0 text-[var(--text-muted)] group-hover:text-[var(--text-secondary)] group-focus-visible:text-[var(--text-heading)] transition-all duration-150 ${isExpanded ? '' : '-rotate-90'}`} strokeWidth={2} />
-        ) : (
-          <span className="w-3 shrink-0" aria-hidden="true" />
-        )}
         <div className="flex items-center gap-1.5 flex-1 min-w-0 text-left">
-          {isExpanded
-            ? <FolderOpenIcon className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
-            : <FolderClosedIcon className="w-4 h-4 shrink-0 text-[var(--text-secondary)]/60" />}
+          <span className="relative w-4 h-4 shrink-0 flex items-center justify-center" aria-hidden="true">
+            {isExpanded
+              ? <FolderOpenIcon className="absolute w-4 h-4 text-[var(--text-secondary)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />
+              : <FolderClosedIcon className="absolute w-4 h-4 text-[var(--text-secondary)]/60 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />}
+            {hasChildren && (
+              <ChevronDown className={`absolute w-3.5 h-3.5 text-[var(--text-secondary)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${isExpanded ? '' : '-rotate-90'}`} strokeWidth={2} />
+            )}
+          </span>
           {isRenamingThis ? (
             <InlineRenameInput rename={rename} label={`Rename folder ${name}`} />
           ) : (
@@ -1489,7 +1469,7 @@ function FolderRow({
           onClick={onRowMenu}
           title="Folder actions"
           aria-label={`Actions for folder ${name}`}
-          className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)]/50 transition-all cursor-pointer group-hover:text-[var(--text-heading)] group-focus-visible:text-[var(--text-heading)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
+          className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
         >
           <MoreHorizontal className="w-3 h-3" strokeWidth={2.25} />
         </button>
@@ -1681,7 +1661,7 @@ function FileRow({
             onClick={onRowMenu}
             title={`Actions for ${file.name}`}
             aria-label={`Actions for ${file.name}`}
-            className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)]/50 transition-all cursor-pointer group-hover:text-[var(--text-heading)] group-focus-visible:text-[var(--text-heading)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
+            className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
           >
             <MoreHorizontal className="w-3 h-3" strokeWidth={2.25} />
           </button>
