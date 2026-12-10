@@ -153,7 +153,7 @@ export default function SimpleEditor() {
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
   const [isUnstaging, setIsUnstaging] = useState(false)
-  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | null } | null>(null)
+  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | null; loading?: boolean } | null>(null)
   const [diffMode, setDiffMode] = useState(false)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
@@ -565,6 +565,12 @@ export default function SimpleEditor() {
       return
     }
 
+    // Mount the pane for this file immediately (plain text while loading) so
+    // switching files in diff mode never flashes back to the editor surface.
+    setDiffState({ filePath: path, baseContent: docContent, label: 'Loading…', source: null, loading: true })
+    const clearLoading = () =>
+      setDiffState((prev) => (prev?.loading && prev.filePath === path ? null : prev))
+
     let base: string | null
     let source: 'head' | 'index' | null = sourceOverride ?? 'index'
     let label = isGitWorkspace ? (source === 'head' ? 'Git HEAD' : 'Staged baseline') : 'Snapshot baseline'
@@ -575,6 +581,7 @@ export default function SimpleEditor() {
         toast.info(sourceOverride === 'head'
           ? 'No committed version yet — nothing to compare against HEAD.'
           : 'Nothing staged yet for this file.')
+        clearLoading()
         return
       }
     } else {
@@ -604,11 +611,15 @@ export default function SimpleEditor() {
 
     if (base === null) {
       toast.info('No baseline yet — stage or snapshot a version first.')
+      clearLoading()
       return
     }
     // The file may have switched again while probing; only open for `path`
     // if it is still the open file (or no file switch happened).
-    if (useEditorStore.getState().currentFilePath !== path) return
+    if (useEditorStore.getState().currentFilePath !== path) {
+      clearLoading()
+      return
+    }
     setDiffState({ filePath: path, baseContent: base, label, source })
   }, [isGitWorkspace])
 
@@ -811,6 +822,7 @@ export default function SimpleEditor() {
             baseContent={diffState.baseContent}
             baseLabel={diffState.label}
             baseSource={diffState.source}
+            loading={Boolean(diffState.loading)}
             isGitWorkspace={Boolean(isGitWorkspace)}
             content={content}
             onClose={() => setDiffState(null)}

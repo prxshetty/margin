@@ -18,6 +18,7 @@ interface DiffViewProps {
   baseContent: string
   baseLabel: string
   baseSource: 'head' | 'index' | null
+  loading?: boolean
   isGitWorkspace?: boolean
   content: string
   onClose: () => void
@@ -43,7 +44,7 @@ type Segment =
  * an AI review is active, Accept / Reject / Edit sit inline at each change
  * instead of paragraph editing.
  */
-export function DiffView({ filePath, baseContent, baseLabel, baseSource, isGitWorkspace, content, onClose, onOpenReview, onChangeBase }: DiffViewProps) {
+export function DiffView({ filePath, baseContent, baseLabel, baseSource, loading, isGitWorkspace, content, onClose, onOpenReview, onChangeBase }: DiffViewProps) {
   const previewHunks = useMemo(() => diffHunks(baseContent, content), [baseContent, content])
   const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath
 
@@ -80,7 +81,7 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, isGitWo
     return out
   }, [baseContent, hunks])
 
-  const canEdit = !review
+  const canEdit = !review && !loading
   const commitEdit = (curIdx: number, draft: string) => {
     const lines = splitLines(content)
     lines.splice(curIdx, 1, ...draft.split('\n'))
@@ -159,10 +160,7 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, isGitWo
         <span className="min-w-0 truncate font-mono text-[11px] text-[var(--text-secondary)]" title={filePath}>
           <b className="font-medium text-[var(--text)]">{name}</b>
         </span>
-        <span className="rounded-[6px] bg-[var(--bg-hover)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
-          vs {baseLabel}
-        </span>
-        {isGitWorkspace && baseSource && onChangeBase && (
+        {isGitWorkspace && baseSource && onChangeBase && !loading ? (
           <span className="flex items-center rounded-[7px] bg-[var(--bg-hover)] p-0.5" role="group" aria-label="Comparison baseline">
             {(['head', 'index'] as const).map((src) => (
               <button
@@ -179,6 +177,10 @@ export function DiffView({ filePath, baseContent, baseLabel, baseSource, isGitWo
                 {src === 'head' ? 'HEAD' : 'Staged'}
               </button>
             ))}
+          </span>
+        ) : (
+          <span className="text-[10px] text-[var(--text-muted)]">
+            {loading ? 'Loading…' : baseLabel}
           </span>
         )}
         <span className="flex-1" />

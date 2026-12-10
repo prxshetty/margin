@@ -1086,8 +1086,8 @@ export function FileSidebar({
 
   const handleConfirmCommit = useCallback(async () => {
     const path = currentFilePath
-    const message = commitMessage.trim()
-    if (!path || !message || isCommitting) return
+    if (!path || isCommitting) return
+    const message = commitMessage.trim() || `Update ${path.split('/').pop() || path}`
     if (refuseWhileAiBusy()) return
     setIsCommitting(true)
     try {
@@ -1570,7 +1570,7 @@ export function FileSidebar({
                 autoFocus
                 value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)}
-                placeholder="Describe this change…"
+                placeholder="Describe this change… (optional)"
                 aria-label="Commit message"
                 disabled={isCommitting}
                 className="w-full h-9 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2.5 text-[12px] text-[var(--text)] outline-none focus:border-[var(--text-secondary)]"
@@ -1589,7 +1589,7 @@ export function FileSidebar({
                 </button>
                 <button
                   type="submit"
-                  disabled={!commitMessage.trim() || isCommitting}
+                  disabled={isCommitting}
                   className="px-3 py-1.5 rounded-[6px] text-[11px] font-medium bg-[var(--accent-brown)] text-[var(--text-inverse)] hover:bg-[var(--accent-brown-hover)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isCommitting ? 'Committing…' : 'Commit'}
