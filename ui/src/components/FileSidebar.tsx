@@ -1584,7 +1584,7 @@ export function FileSidebar({
       {currentFilePath && (
         <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
           <div className="grid grid-cols-3 gap-1.5">
-            <div ref={stageMenuRef} className="relative flex min-w-0">
+            <div ref={stageMenuRef} className="relative flex min-w-0 gap-1">
             <button
               data-testid="stage-action"
               data-stage-state={showUnstage ? 'unstage' : 'stage'}
@@ -1594,7 +1594,7 @@ export function FileSidebar({
               }}
               disabled={showUnstage ? unstageDisabled : stageDisabled}
               aria-label={showUnstage ? 'Unstage' : stageLabel}
-              className={`flex flex-1 min-w-0 items-center justify-center gap-1.5 h-7 px-2 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+              className={`flex flex-1 min-w-0 items-center justify-center gap-1.5 h-7 px-1.5 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 (showUnstage ? unstageDisabled : stageDisabled)
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
@@ -1615,7 +1615,7 @@ export function FileSidebar({
                   aria-label="Stage options"
                   aria-expanded={showStageMenu}
                   data-tip="Stage options"
-                  className="flex items-center justify-center w-6 h-7 shrink-0 -ml-1.5 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+                  className="flex items-center justify-center w-5 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
                 >
                   <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showStageMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
                 </button>
