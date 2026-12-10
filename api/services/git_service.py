@@ -1343,6 +1343,19 @@ def _unstage_git_path(workspace_root: Path, rel_path: str) -> None:
         capture_output=True,
         timeout=5,
     )
+    if res_in_head.returncode != 0:
+        # Not in HEAD: only unstaging makes sense if the path is in the index
+        # (a staged new file). A fully untracked path has nothing staged, and
+        # `git rm --cached` would fail — treat unstage as an idempotent no-op.
+        res_index = subprocess.run(
+            ["git", "ls-files", "--stage", "--", f"./{rel_path}"],
+            cwd=str(workspace_root),
+            capture_output=True,
+            timeout=5,
+        )
+        if res_index.returncode != 0 or not res_index.stdout.strip():
+            return
+
     cmd_unstage = (
         ["git", "restore", "--staged", "--", f"./{rel_path}"]
         if res_in_head.returncode == 0
