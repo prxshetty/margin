@@ -5,7 +5,6 @@ import {
   Loader,
   Check,
   ChevronDown,
-  FileDiff,
   FilePlus,
   FolderPlus,
   MoreHorizontal,
@@ -353,7 +352,6 @@ export function FileSidebar({
   onSaveCurrentFile,
   onStage,
   onUnstage,
-  onToggleDiff,
   onOpenDiffForFile,
   onCloseDiffView,
   diffMode = false,
@@ -375,7 +373,6 @@ export function FileSidebar({
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
-  onToggleDiff?: () => void | Promise<void>
   /** Called after a file is selected while diff mode is on. */
   onOpenDiffForFile?: (path: string) => void
   /** Called after a file is selected while diff mode is off (dismiss stale diff). */
@@ -1280,20 +1277,6 @@ export function FileSidebar({
         </div>
         {workspaceDir && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              data-testid="diff-toggle"
-              onClick={() => { void onToggleDiff?.() }}
-              aria-label="Toggle diff mode"
-              aria-pressed={diffMode}
-              data-tip="Toggle diff mode"
-              className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                diffMode
-                  ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-                }`}
-            >
-              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
             <div className="relative shrink-0" ref={createMenuRef}>
               <button
                 onClick={() => setShowCreateMenu((open) => !open)}
