@@ -48,7 +48,6 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         onClick={() => setMenuOpen((open) => !open)}
         aria-label="Panels menu"
         aria-expanded={menuOpen}
-        data-tip="Panels"
         className="flex items-center justify-center w-5 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`} strokeWidth={2} />
