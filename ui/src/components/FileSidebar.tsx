@@ -1262,7 +1262,6 @@ export function FileSidebar({
           <button
             onClick={toggleSwitcher}
             className={`flex items-center gap-1.5 min-w-0 max-w-full px-1.5 py-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.98] ${showSwitcher ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]' : ''}`}
-            data-tip="Switch workspace or manage workspaces"
           >
             <span className="truncate font-sans font-medium text-[12px]">{activeName}</span>
             <ChevronDown className="w-3 h-3 shrink-0" strokeWidth={2} />
