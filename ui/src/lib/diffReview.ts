@@ -3,6 +3,8 @@
 // (`aiPendingEdit.previousContent`, otherwise the staged/snapshot diff base);
 // the other side is the text currently in the document.
 
+import { diffSequences, type SequenceOpcode } from './sequence'
+
 export type ReviewDecision = 'pending' | 'accepted' | 'rejected' | 'edited'
 export type ReviewSource = 'harness' | 'manual'
 
@@ -80,46 +82,7 @@ export function splitLines(text: string): string[] {
   return text.replace(/\r\n/g, '\n').split('\n')
 }
 
-type Tag = 'equal' | 'delete' | 'insert'
-interface Opcode { tag: Tag; i1: number; i2: number; j1: number; j2: number }
-
-/** Line-granularity LCS opcodes (documents are small; O(n*m) is fine). */
-function lineOpcodes(a: string[], b: string[]): Opcode[] {
-  const n = a.length, m = b.length
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = m - 1; j >= 0; j--) {
-      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
-    }
-  }
-  const ops: Opcode[] = []
-  let i = 0, j = 0
-  const push = (tag: Tag, i1: number, i2: number, j1: number, j2: number) => {
-    const last = ops[ops.length - 1]
-    if (last && last.tag === tag && last.i2 === i1 && last.j2 === j1) {
-      last.i2 = i2
-      last.j2 = j2
-    } else {
-      ops.push({ tag, i1, i2, j1, j2 })
-    }
-  }
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      const i1 = i, j1 = j
-      while (i < n && j < m && a[i] === b[j]) { i++; j++ }
-      push('equal', i1, i, j1, j)
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-      push('delete', i, i + 1, j, j)
-      i++
-    } else {
-      push('insert', i, i, j, j + 1)
-      j++
-    }
-  }
-  if (i < n) push('delete', i, n, j, j)
-  if (j < m) push('insert', i, i, j, m)
-  return ops
-}
+type Opcode = SequenceOpcode
 
 function sectionAt(baseLines: string[], baseStart: number): string {
   for (let i = Math.min(baseStart, baseLines.length - 1); i >= 0; i--) {
@@ -179,7 +142,7 @@ export function diffHunks(baseContent: string, currentContent: string): DiffHunk
     group = []
   }
 
-  for (const op of lineOpcodes(base, current)) {
+  for (const op of diffSequences(base, current)) {
     if (op.tag === 'equal') flush()
     else group.push(op)
   }
