@@ -628,7 +628,7 @@
 }
 
 .ai-diff-block + .ai-diff-block {
-  margin-top: -0.75em;
+  margin-top: calc(var(--editor-para-gap, 0.75em) * -1);
 }
 
 .inline-chip .chip-glyph {
