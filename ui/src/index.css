@@ -1659,11 +1659,23 @@ body {
   display: inline-flex; align-items: center; gap: 4px;
   margin: 0 0 0 6px; vertical-align: middle; font-family: var(--font-ui);
   user-select: none;
+  /* Hover-reveal: inline actions stay invisible until their paragraph is
+     hovered or focused, so reviewing never crowds the prose. The widget
+     keeps its inline space, so revealing causes no layout shift. */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.ProseMirror p:hover .dv-actions,
+.ProseMirror p:focus-within .dv-actions,
+.ProseMirror > .dv-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 .dv-actions button { pointer-events: auto; }
 .dv-btn {
   display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 7px;
+  padding: 3px 6px; border: 1px solid var(--border-subtle); border-radius: 7px;
   background: var(--bg-elevated); color: var(--text-secondary);
   font: 500 11px/1.4 var(--font-ui); cursor: pointer;
   transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
@@ -1709,7 +1721,7 @@ body {
 .review-actions { margin: 4px 0 2px; }
 .dv-btn:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
-  .dv-btn { transition: none; }
+  .dv-btn, .dv-actions { transition: none; }
 }
 
 
