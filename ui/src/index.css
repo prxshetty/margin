@@ -1658,6 +1658,7 @@ body {
 .dv-actions {
   display: inline-flex; align-items: center; gap: 4px;
   margin: 0 0 0 6px; vertical-align: middle; font-family: var(--font-ui);
+  transform: translateY(-3px);
   user-select: none;
   /* Hover-reveal: inline actions stay invisible until their paragraph is
      hovered or focused, so reviewing never crowds the prose. The widget
@@ -1696,13 +1697,10 @@ body {
 }
 .review-ghost {
   display: block;
-  margin: 2px 0 6px;
-  padding: 6px 10px;
-  border: 1px solid color-mix(in srgb, var(--dr-del) 35%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--dr-del) 10%, var(--bg-elevated));
+  margin: 2px 0 4px;
+  padding: 0;
   color: var(--dr-del-ink);
-  opacity: 0.85;
+  opacity: 0.8;
   user-select: none;
   pointer-events: none;
 }
@@ -1712,13 +1710,9 @@ body {
   text-decoration-color: color-mix(in srgb, var(--dr-del-ink) 55%, transparent);
 }
 .review-ghost .review-word-del {
-  background: color-mix(in srgb, var(--dr-del) 32%, transparent);
-  border-radius: 3px;
-  padding: 0 1px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
+  color: var(--dr-del);
+  font-weight: 600;
 }
-.review-actions { margin: 4px 0 2px; }
 .dv-btn:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .dv-btn, .dv-actions { transition: none; }
