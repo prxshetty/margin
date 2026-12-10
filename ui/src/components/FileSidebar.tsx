@@ -5,6 +5,7 @@ import {
   Loader,
   Check,
   ChevronDown,
+  FileDiff,
   FilePlus,
   FolderPlus,
   MoreHorizontal,
@@ -338,6 +339,7 @@ export function FileSidebar({
   onSaveCurrentFile,
   onStage,
   onUnstage,
+  onDiff,
   onRestore,
   stageDisabled = true,
   unstageDisabled = true,
@@ -356,6 +358,7 @@ export function FileSidebar({
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
+  onDiff?: () => void | Promise<void>
   onRestore?: () => void | Promise<void>
   stageDisabled?: boolean
   unstageDisabled?: boolean
@@ -1347,9 +1350,17 @@ export function FileSidebar({
               ) : (
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
               )}
-              {settings?.show_file_action_labels && (
-                <span>{isStaged ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
-              )}
+              <span>{isStaged ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
+            </button>
+            <button
+              data-testid="diff-action"
+              onClick={() => { void onDiff?.() }}
+              aria-label="Show diff"
+              data-tip="Show changes in this file (diff view)"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer"
+            >
+              <FileDiff className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <span>Diff</span>
             </button>
             <button
               data-testid="restore-action"
@@ -1364,7 +1375,7 @@ export function FileSidebar({
               }`}
             >
               <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
-              {settings?.show_file_action_labels && <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>}
+              <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>
             </button>
           </div>
         </div>

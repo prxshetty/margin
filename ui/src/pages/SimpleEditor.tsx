@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { FileDiff, PanelLeft, Sparkles } from 'lucide-react'
+import { PanelLeft, Sparkles } from 'lucide-react'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
@@ -672,6 +672,7 @@ export default function SimpleEditor() {
             setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
             onUnstage={handleUnstage}
+            onDiff={handleOpenDiff}
             onRestore={handleOpenRestore}
             stageDisabled={stageDisabled}
             unstageDisabled={unstageDisabled}
@@ -737,16 +738,6 @@ export default function SimpleEditor() {
           >
             <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
-          {currentFilePath && (
-            <button
-              onClick={() => { void handleOpenDiff() }}
-              data-tip="Show changes in this file (diff view)"
-              aria-label="Show diff"
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--accent-brown)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
-            >
-              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
-          )}
         </div>
 
         {/* Deleted File Warning Banner */}

@@ -264,7 +264,6 @@ export function DiffReviewPanel() {
   }
 
   const path = currentFilePath ?? ''
-  const dir = path.includes('/') ? `${path.slice(0, path.lastIndexOf('/') + 1)}` : ''
   const file = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path
 
   return (
@@ -297,12 +296,7 @@ export function DiffReviewPanel() {
       {review && open && (
         <div id="diff-review-panel" className="dr-card">
           <div className="dr-head">
-            <span className="dr-repo">margin</span>
-            <span className="dr-slash" aria-hidden="true">/</span>
-            <span className="dr-path" title={path}>
-              {dir && <span className="dr-dir">{dir}</span>}
-              <b>{file}</b>
-            </span>
+            <span className="dr-title" data-tip={`Reviewing ${path}`}>{file ? `AI changes · ${file}` : 'AI changes'}</span>
             <span className="dr-spacer" />
             <span className="dr-stat" aria-label={`${counts.added} additions, ${counts.removed} deletions`}>
               <b className="is-add">+{counts.added}</b>

@@ -12,6 +12,11 @@ interface Tip {
  * One portal tooltip for every [data-tip] control. Avoids native title bubbles
  * and survives the sidebar's overflow-hidden containers.
  */
+function clampToViewport(center: number, halfWidth: number): number {
+  const margin = 8
+  return Math.min(window.innerWidth - margin - halfWidth, Math.max(margin + halfWidth, center))
+}
+
 export function HoverTooltip() {
   const [tip, setTip] = useState<Tip | null>(null)
 
@@ -23,9 +28,13 @@ export function HoverTooltip() {
       if (!text) return
       const r = el.getBoundingClientRect()
       const below = r.top < 54
+      // Estimate the bubble width from the text (~6 px/char) so centering
+      // never pushes it past the viewport edge, e.g. for controls pinned to
+      // the sidebar's left edge: clamp the CENTER, not by a fixed 20px.
+      const halfWidth = text.length * 3 + 12
       setTip({
         text,
-        x: Math.min(window.innerWidth - 20, Math.max(20, r.left + r.width / 2)),
+        x: clampToViewport(r.left + r.width / 2, halfWidth),
         y: below ? r.bottom + 8 : r.top - 8,
         below,
       })
