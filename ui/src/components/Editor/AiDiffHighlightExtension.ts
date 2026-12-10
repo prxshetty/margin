@@ -117,6 +117,9 @@ export const AiDiffHighlightExtension = Extension.create<AiDiffHighlightOptions>
                     }
                     state.editor?.commands.clearAiHighlight()
                     state.setAiPendingEdit(null)
+                    import('../../stores/reviewStore').then(({ useReviewStore }) => {
+                      if (state.currentFilePath) useReviewStore.getState().discardReviewForPath(state.currentFilePath)
+                    })
                   })
 
                   widget.querySelector('.reject-btn')?.addEventListener('click', (e) => {
@@ -144,6 +147,9 @@ export const AiDiffHighlightExtension = Extension.create<AiDiffHighlightOptions>
                       }
                     }
                     state.setAiPendingEdit(null)
+                    import('../../stores/reviewStore').then(({ useReviewStore }) => {
+                      if (previous !== undefined) useReviewStore.getState().discardReviewForPath(state.currentFilePath!)
+                    })
                   })
                 })
 

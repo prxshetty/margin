@@ -228,8 +228,11 @@ export function NovelEditor({
       const activePath = useEditorStore.getState().currentFilePath
       if (activePath !== lastPathRef.current) return
 
-      // Auto-accept AI edits if the user types
-      if (aiPendingEdit) {
+      // Legacy API-mode edits are implicitly accepted when the user types.
+      // A harness review is different: its decisions are hunk-level and its
+      // pending edit must stay set (the guard blocks switches/saves) until the
+      // review is written, even if the reviewer keeps typing.
+      if (aiPendingEdit && !aiPendingEdit.harness) {
         setAiPendingEdit(null)
         isProgrammaticUpdateRef.current = true
         editor.commands.clearAiHighlight()

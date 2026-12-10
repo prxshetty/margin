@@ -9,6 +9,7 @@ import { applyHarnessResult } from '../lib/applyHarnessResult'
 import { beginAiRun, endAiRun, isOnRunFile } from '../lib/aiRunGuard'
 import { scheduleFileRefresh } from '../lib/refreshFiles'
 import { HarnessIcon } from './HarnessIcon'
+import { DiffReviewPanel } from './DiffReviewPanel'
 import { ImageDetailPopup, type ImageLogEntry } from './ImageDetailPopup'
 import type { FileEntry } from '../stores/editorStore'
 
@@ -1799,6 +1800,10 @@ export function SimpleAssist() {
           </button>
         </div>
       </div>
+
+      {/* Hunk-level AI diff review: a toggleable card, mounted above history so
+          the chat and inline Accept/Reject widgets stay untouched. */}
+      <DiffReviewPanel />
 
       {/* History area (scrollable) */}
       {hasHistory && (
