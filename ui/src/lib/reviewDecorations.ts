@@ -150,6 +150,8 @@ const SVG_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill=
 function actionElement(hunkId: string, handlers: ReviewDecorationHandlers): HTMLElement {
   const root = document.createElement('div')
   root.className = 'dv-actions review-actions'
+  root.setAttribute('contenteditable', 'false')
+  root.setAttribute('draggable', 'false')
 
   const accept = document.createElement('button')
   accept.type = 'button'
@@ -224,63 +226,107 @@ export function buildReviewDecorations(
     curMid.map((b) => normalizePlain(b.text))
   )
 
-  let groupIdx = 0
   const pushGhost = (para: BaselinePara, atPos: number, removedRanges: CharRange[]) => {
     if (!para.plain.trim()) return
     const el = ghostElement(para, removedRanges)
     decorations.push(Decoration.widget(atPos, el, { side: -1, ignoreSelection: true }))
   }
 
+  // Match line-based hunks to blocks by content (groups and hunks do not
+  // align 1:1 — e.g. two line-hunks inside one paragraph block). Decisions
+  // are honored per block, never by skipping a whole group.
+  const usedHunks = new Set<string>()
+  const plainOfLines = (lines: string[]) => normalizePlain(plainBlockText(lines.join('\n')))
+  const findHunkForCurrent = (blockNorm: string) =>
+    review.hunks.find((h) =>
+      !usedHunks.has(h.id)
+      && (plainOfLines(h.currentLines) === blockNorm
+        || h.currentLines.some((l) => normalizePlain(plainBlockText(l)) === blockNorm))
+    )
+  const findHunkForBase = (paraNorm: string) =>
+    review.hunks.find((h) =>
+      !usedHunks.has(h.id)
+      && (plainOfLines(h.baseLines) === paraNorm
+        || h.baseLines.some((l) => normalizePlain(plainBlockText(l)) === paraNorm))
+    )
+  const isPending = (hunkId: string) => decisionFor(review.decisions, hunkId) === 'pending'
+
   for (const op of ops) {
     if (op.tag === 'equal') continue
     const groupBase = baselineParas.slice(prefix + op.i1, prefix + op.i2)
     const groupCur = currentBlocks.slice(prefix + op.j1, prefix + op.j2)
-    const hunk = review.hunks[groupIdx]
-    groupIdx++
+    const groupHunkIds: string[] = []
 
-    const decision = hunk ? decisionFor(review.decisions, hunk.id) : 'pending'
-    if (hunk && decision !== 'pending') continue
+    const addWordMarks = (cb: CurrentBlock, wd: ReturnType<typeof wordDiff>) => {
+      for (const range of wd.added) {
+        const from = cb.charPos[range.start]
+        const toChar = cb.charPos[range.end - 1]
+        if (from === undefined || toChar === undefined) continue
+        decorations.push(Decoration.inline(from, toChar + 1, { class: 'review-add-word' }))
+      }
+    }
 
     const pairCount = Math.min(groupBase.length, groupCur.length)
     for (let k = 0; k < pairCount; k++) {
       const bp = groupBase[k]
       const cb = groupCur[k]
       if (normalizePlain(bp.plain) === normalizePlain(cb.text)) continue
+      const hunk = findHunkForCurrent(normalizePlain(cb.text)) ?? findHunkForBase(normalizePlain(bp.plain))
+      if (hunk) {
+        usedHunks.add(hunk.id)
+        if (!isPending(hunk.id)) continue
+        groupHunkIds.push(hunk.id)
+      }
       const wd = wordDiff(bp.plain, cb.text)
       pushGhost(bp, cb.pos, wd.removed)
-      for (const range of wd.added) {
-        const from = cb.charPos[range.start]
-        const toChar = cb.charPos[range.end - 1]
-        if (from === undefined || toChar === undefined) continue
-        decorations.push(Decoration.inline(from, toChar + 1, { class: 'review-add-word' }))
-      }
+      addWordMarks(cb, wd)
     }
 
     // Extra current blocks (pure insertions): word marks only.
     for (let k = pairCount; k < groupCur.length; k++) {
       const cb = groupCur[k]
-      const wd = wordDiff('', cb.text)
-      for (const range of wd.added) {
-        const from = cb.charPos[range.start]
-        const toChar = cb.charPos[range.end - 1]
-        if (from === undefined || toChar === undefined) continue
-        decorations.push(Decoration.inline(from, toChar + 1, { class: 'review-add-word' }))
+      const hunk = findHunkForCurrent(normalizePlain(cb.text))
+      if (hunk) {
+        usedHunks.add(hunk.id)
+        if (!isPending(hunk.id)) continue
+        groupHunkIds.push(hunk.id)
       }
+      addWordMarks(cb, wordDiff('', cb.text))
     }
 
-    // Extra baseline paragraphs (pure deletions): ghosts at the next block.
+    // Extra baseline paragraphs (pure deletions): ghosts at the group end.
     const anchorPos = groupCur.length > 0
       ? groupCur[groupCur.length - 1].endPos
       : (currentBlocks[prefix + op.j1]?.pos ?? doc.content.size)
     for (let k = pairCount; k < groupBase.length; k++) {
+      const hunk = findHunkForBase(normalizePlain(groupBase[k].plain))
+      if (hunk) {
+        usedHunks.add(hunk.id)
+        if (!isPending(hunk.id)) continue
+        groupHunkIds.push(hunk.id)
+      }
       pushGhost(groupBase[k], anchorPos, [])
     }
 
-    if (hunk) {
-      const actionPos = groupCur.length > 0 ? groupCur[groupCur.length - 1].endPos : anchorPos
-      decorations.push(
-        Decoration.widget(actionPos, actionElement(hunk.id, handlers), { side: 1, ignoreSelection: true })
-      )
+    // One inline action widget per matched pending hunk, at the end of the
+    // group's last current block (or the preceding block for deletions).
+    for (const hunkId of groupHunkIds) {
+      const el = actionElement(hunkId, handlers)
+      const lastCur = groupCur[groupCur.length - 1]
+      const prevBlock = currentBlocks[prefix + op.j1 - 1]
+      const host = lastCur ?? prevBlock
+      if (host) {
+        const textEnd = host.charPos.length > 0
+          ? host.charPos[host.charPos.length - 1] + 1
+          : host.pos + 1
+        decorations.push(
+          Decoration.widget(textEnd, el, { side: 1, inline: true, ignoreSelection: true })
+        )
+      } else {
+        decorations.push(
+          Decoration.widget(anchorPos, el, { side: -1, ignoreSelection: true })
+        )
+      }
     }
   }
 

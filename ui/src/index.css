@@ -1645,9 +1645,11 @@ body {
 }
 
 .dv-actions {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin-top: 10px; font-family: var(--font-ui);
+  display: inline-flex; align-items: center; gap: 4px;
+  margin: 0 0 0 6px; vertical-align: middle; font-family: var(--font-ui);
+  user-select: none;
 }
+.dv-actions button { pointer-events: auto; }
 .dv-btn {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 7px;

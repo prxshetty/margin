@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useEditorStore, type FileEntry, type ApiFileItem, type FileStatus } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import { PanelsControl } from './PanelsControl'
 import { toast } from '../stores/toastStore'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy } from '../lib/aiRunGuard'
@@ -351,6 +352,10 @@ async function syncAfterFileDelete(
 
 export function FileSidebar({
   onSaveCurrentFile,
+  filesPanelOpen,
+  setFilesPanelOpen,
+  aiPanelOpen,
+  setAiPanelOpen,
   onStage,
   onUnstage,
   onToggleDiff,
@@ -371,6 +376,8 @@ export function FileSidebar({
   onSaveCurrentFile?: () => Promise<boolean | void>
   filesPanelOpen?: boolean
   setFilesPanelOpen?: (open: boolean) => void
+  aiPanelOpen?: boolean
+  setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
   onToggleDiff?: () => void | Promise<void>
@@ -1389,6 +1396,13 @@ export function FileSidebar({
                 </>
               )}
             </div>
+            <PanelsControl
+              variant="sidebar"
+              filesOpen={Boolean(filesPanelOpen)}
+              aiOpen={Boolean(aiPanelOpen)}
+              onToggleFiles={() => setFilesPanelOpen?.(!filesPanelOpen)}
+              onToggleAi={setAiPanelOpen ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
+            />
           </div>
         )}
       </div>

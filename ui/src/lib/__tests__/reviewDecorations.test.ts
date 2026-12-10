@@ -98,6 +98,15 @@ describe('buildReviewDecorations', () => {
     const widgets = widgetsOf(set, doc.content.size)
     const actions = widgets.find((w) => w.querySelector('.dv-btn-accept'))
     expect(actions).toBeTruthy()
+    // Actions render inline at the paragraph end, never as document content.
+    const actionDeco = set.find(0, doc.content.size).find((d) => {
+      const td = (d as unknown as { type?: { toDOM?: unknown; spec?: { inline?: boolean } } }).type
+      const el = typeof td?.toDOM === 'function' ? (td.toDOM as () => unknown)() : td?.toDOM
+      return el === actions
+    })
+    expect((actionDeco as unknown as { type?: { spec?: { inline?: boolean } } } | undefined)?.type?.spec?.inline).toBe(true)
+    expect(actions!.getAttribute('contenteditable')).toBe('false')
+    expect(doc.textContent).not.toContain('Accept')
 
     actions!.querySelector<HTMLButtonElement>('.dv-btn-accept')!.click()
     expect(onDecide).toHaveBeenCalledWith(review.hunks[0].id, 'accepted')
@@ -117,6 +126,32 @@ describe('buildReviewDecorations', () => {
     const widgets = widgetsOf(set, doc.content.size)
     expect(widgets.some((w) => w.className.includes('review-ghost'))).toBe(false)
     expect(widgets.some((w) => w.querySelector('.dv-btn-accept'))).toBe(false)
+  })
+
+  it('still decorates pending hunks when an earlier hunk in the same group is decided', () => {
+    // Two line-hunks inside one block-group (insert vs empty baseline);
+    // deciding the first must not suppress decorations for the second.
+    const doc = schema.nodeFromJSON({
+      type: 'doc',
+      content: [para('Hero'), para('fix this here.')],
+    })
+    const base = ''
+    const review: ReviewState = {
+      key: 'k3', workspace: '', filePath: 'characters/hero.md', baseContent: base,
+      baseHash: hashContent(base), source: 'manual',
+      hunks: diffHunks(base, 'Hero\n\nfix this here.'), decisions: {},
+    }
+    const first = review.hunks[0]
+    const decided: ReviewState = {
+      ...review,
+      decisions: { [first.id]: { id: first.id, decision: 'accepted' } },
+    }
+    const set = buildReviewDecorations(doc, decided, { onDecide: vi.fn() })
+    const decos = set.find(0, doc.content.size)
+    const marked = decos.filter((d) => d.to > d.from).map((d) => doc.textBetween(d.from, d.to))
+    expect(marked.join(' ')).toContain('fix')
+    const widgets = widgetsOf(set, doc.content.size)
+    expect(widgets.some((w) => w.querySelector('.dv-btn-accept'))).toBe(true)
   })
 
   it('preserves heading type in the ghost for a changed heading', () => {
