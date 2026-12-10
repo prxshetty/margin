@@ -13,6 +13,8 @@ import { SlashMenuView } from './SlashMenu'
 import { computeSlash } from './slashQuery'
 import type { SlashMenuHandle } from './SlashMenu'
 import { AiDiffHighlightExtension } from './AiDiffHighlightExtension'
+import { ReviewHighlightExtension, reviewHighlightPluginKey } from './ReviewHighlightExtension'
+import { useReviewStore } from '../../stores/reviewStore'
 import { reapplyHarnessHighlight } from '../../lib/applyHarnessResult'
 import {
   importImageFromUrl,
@@ -204,6 +206,7 @@ export function NovelEditor({
       MarginImage,
       Markdown.configure({ html: false, tightLists: true }),
       AiDiffHighlightExtension,
+      ReviewHighlightExtension,
     ],
     // Feed raw markdown — the Markdown extension parses it natively
     content: content || '',
@@ -310,6 +313,17 @@ export function NovelEditor({
       },
     },
   })
+
+  // Review decorations live outside the doc: refresh them when diff mode,
+  // the active review, or the open file changes (doc changes recompute in
+  // the plugin itself).
+  const diffMode = useEditorStore((s) => s.diffMode)
+  const reviewActiveKey = useReviewStore((s) => s.activeKey)
+  const reviews = useReviewStore((s) => s.reviews)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dispatch(editor.state.tr.setMeta(reviewHighlightPluginKey, { action: 'refresh' }))
+  }, [editor, diffMode, reviewActiveKey, reviews, currentFilePath])
 
   useEffect(() => {
     if (editor) {

@@ -34,7 +34,7 @@ function classify(segment: string): TokenKind {
   return 'punct'
 }
 
-const FALLBACK_TOKEN = /\s+|[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu
+const FALLBACK_TOKEN = /\s+|[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*|[^\s\p{L}\p{N}]/gu
 
 /** Re-join `well-known` / `don’t` pieces Segmenter split apart. */
 function mergeCompoundWords(tokens: WordToken[]): WordToken[] {

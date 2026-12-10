@@ -1644,35 +1644,6 @@ body {
   .ht-tip { animation: none; }
 }
 
-/* Full-pane diff mode (writer-facing): prose, not line numbers. */
-.dv-prose {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 28px 24px 48px;
-  font-family: var(--font-editor);
-  font-size: var(--editor-font-size, 1rem);
-  line-height: var(--editor-line-height, 1.75);
-  color: var(--text);
-}
-.dv-change { margin: 4px 0; }
-.dv-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dv-line.is-ctx { color: var(--text); }
-.dv-line.is-del {
-  color: var(--dr-del-ink);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--dr-del-ink) 55%, transparent);
-  background: var(--dr-del-bg);
-  border-radius: 3px;
-}
-.dv-line.is-add {
-  color: var(--text-heading);
-  background: var(--dr-add-bg);
-  border-radius: 3px;
-}
-.dv-line.is-editable { cursor: text; border-radius: 3px; }
-.dv-line.is-editable:hover { background: var(--bg-hover); }
-.dv-line.is-add.is-editable:hover { background: var(--dr-add-bg); }
-.dv-empty { text-align: center; color: var(--text-muted); font-family: var(--font-ui); font-size: 12px; }
 .dv-actions {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   margin-top: 10px; font-family: var(--font-ui);
@@ -1689,21 +1660,45 @@ body {
 .dv-btn-accept { color: var(--accent-green); border-color: color-mix(in srgb, var(--accent-green) 45%, var(--border-subtle)); }
 .dv-btn-accept:hover { color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 12%, var(--bg-elevated)); }
 .dv-btn-reject:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border-subtle)); }
-.dv-btn:focus-visible, .dv-edit-input:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
-.dv-chip {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 3px 8px; border-radius: 999px;
-  background: var(--bg-hover); color: var(--text-secondary);
-  font: 500 10px/1.4 var(--font-ui);
+
+/* Live-editor review decorations: word marks + ghost removals. */
+.review-add-block {
+  background: color-mix(in srgb, var(--dr-add) 10%, transparent);
+  border-radius: 4px;
 }
-.dv-edit { width: 100%; margin-top: 8px; }
-.dv-edit-input {
-  width: 100%; padding: 8px 10px; resize: vertical;
-  border: 1px solid var(--border-subtle); border-radius: 8px;
-  background: var(--bg-input); color: var(--text);
-  font: 400 13px/1.55 var(--font-editor);
+.review-add-word {
+  background: color-mix(in srgb, var(--dr-add) 34%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
-.dv-edit-actions { display: flex; gap: 6px; margin-top: 6px; }
+.review-ghost {
+  display: block;
+  margin: 2px 0 6px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--dr-del) 35%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dr-del) 10%, var(--bg-elevated));
+  color: var(--dr-del-ink);
+  opacity: 0.85;
+  user-select: none;
+  pointer-events: none;
+}
+.review-ghost > :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre) {
+  margin: 0;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--dr-del-ink) 55%, transparent);
+}
+.review-ghost .review-word-del {
+  background: color-mix(in srgb, var(--dr-del) 32%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.review-actions { margin: 4px 0 2px; }
+.dv-btn:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .dv-btn { transition: none; }
 }

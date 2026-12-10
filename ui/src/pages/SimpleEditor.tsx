@@ -1,9 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { FileDiff, PanelLeft, Sparkles } from 'lucide-react'
+import { PanelLeft } from 'lucide-react'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
-import { DiffView } from '../components/DiffView'
 import { HoverTooltip } from '../components/HoverTooltip'
 import { useEditorStore, type ApiFileItem } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -14,6 +13,7 @@ import type { RestoreMode } from '../lib/restoreOptions'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy, savableContent } from '../lib/aiRunGuard'
 import { openReviewFor } from '../lib/applyHarnessResult'
+import { countReview } from '../lib/diffReview'
 import { useReviewStore } from '../stores/reviewStore'
 import {
   initWorkspaceStatusSync,
@@ -154,7 +154,8 @@ export default function SimpleEditor() {
   const [isStaging, setIsStaging] = useState(false)
   const [isUnstaging, setIsUnstaging] = useState(false)
   const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | null; loading?: boolean } | null>(null)
-  const [diffMode, setDiffMode] = useState(false)
+  const diffMode = useEditorStore((s) => s.diffMode)
+  const setDiffMode = useEditorStore((s) => s.setDiffMode)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
   const charCount = content.length
@@ -637,7 +638,26 @@ export default function SimpleEditor() {
       setDiffMode(true)
       void handleOpenDiff()
     }
-  }, [diffMode, handleOpenDiff])
+  }, [diffMode, handleOpenDiff, setDiffMode])
+
+  // Esc exits diff mode (the commit popup consumes the first Esc).
+  useEffect(() => {
+    if (!diffMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if ((e.target as HTMLElement | null)?.closest?.('input[aria-label="Commit message"]')) return
+      setDiffMode(false)
+      setDiffState(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [diffMode, setDiffMode])
+
+  const activeReviewKey = useReviewStore((s) => s.activeKey)
+  const reviewsMap = useReviewStore((s) => s.reviews)
+  const activeReviewRaw = activeReviewKey ? reviewsMap[activeReviewKey] : null
+  const activeReview = activeReviewRaw && activeReviewRaw.filePath === currentFilePath ? activeReviewRaw : null
+  const reviewCounts = diffMode && activeReview ? countReview(activeReview.hunks, activeReview.decisions) : null
 
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
@@ -712,6 +732,7 @@ export default function SimpleEditor() {
             setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
             onUnstage={handleUnstage}
+            onToggleDiff={handleToggleDiffMode}
             onOpenDiffForFile={(path) => { void handleOpenDiff(path) }}
             onCloseDiffView={() => setDiffState(null)}
             diffMode={diffMode}
@@ -768,33 +789,6 @@ export default function SimpleEditor() {
               </svg>
             </button>
           )}
-          <button
-            onClick={() => setPanelOpen(!panelOpen)}
-            aria-label={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
-            aria-pressed={panelOpen}
-            data-tip={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
-            className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${panelOpen
-              ? 'text-[var(--accent-brown)] bg-[var(--bg-icon)]/40 hover:text-[var(--text-heading)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
-              }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
-          </button>
-          {currentFilePath && (
-            <button
-              data-testid="diff-toggle"
-              onClick={handleToggleDiffMode}
-              aria-label="Toggle diff mode"
-              aria-pressed={diffMode}
-              data-tip="Toggle diff mode"
-              className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${diffMode
-                ? 'text-[var(--accent-brown)] bg-[var(--bg-icon)]/40 hover:text-[var(--text-heading)]'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
-                }`}
-            >
-              <FileDiff className="w-3.5 h-3.5" strokeWidth={2} />
-            </button>
-          )}
         </div>
 
         {/* Deleted File Warning Banner */}
@@ -825,14 +819,15 @@ export default function SimpleEditor() {
           </div>
         )}
 
-        {diffState && diffState.filePath === currentFilePath && (
-          <DiffView
-            filePath={diffState.filePath}
-            baseContent={diffState.baseContent}
-            loading={Boolean(diffState.loading)}
-            content={content}
-            onClose={() => setDiffState(null)}
-          />
+        {/* Review counter: subtle, bottom-left (stats pill owns bottom-right). */}
+        {diffMode && reviewCounts && reviewCounts.total > 0 && (
+          <div className="absolute bottom-4 left-4 z-10 px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none animate-fade-in">
+            {[
+              reviewCounts.accepted > 0 ? `${reviewCounts.accepted} accepted` : null,
+              reviewCounts.remaining > 0 ? `${reviewCounts.remaining} pending` : null,
+              `${reviewCounts.total} changes`,
+            ].filter(Boolean).join(' · ')}
+          </div>
         )}
       </div>
 

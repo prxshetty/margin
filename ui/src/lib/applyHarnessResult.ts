@@ -24,10 +24,8 @@ import type { Editor } from '@tiptap/core'
 // v1 scope: paragraph-oriented (blank-line separated), exact-match identity.
 // Maps cleanly onto the existing single-range AiDiffHighlight.
 
-export function splitParas(text: string): string[] {
-  return text.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 0)
-}
-
+import { splitParas } from './markdownPlain'
+export { splitParas }
 import { diffSequences, type SequenceOpcode } from './sequence'
 
 export type Opcode = SequenceOpcode

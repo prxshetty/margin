@@ -5,9 +5,11 @@ import {
   Loader,
   Check,
   ChevronDown,
+  FileDiff,
   FilePlus,
   FolderPlus,
   MoreHorizontal,
+  PanelRight,
   Pencil,
   Trash2,
   Plus,
@@ -350,8 +352,11 @@ async function syncAfterFileDelete(
 
 export function FileSidebar({
   onSaveCurrentFile,
+  aiPanelOpen,
+  setAiPanelOpen,
   onStage,
   onUnstage,
+  onToggleDiff,
   onOpenDiffForFile,
   onCloseDiffView,
   diffMode = false,
@@ -373,6 +378,7 @@ export function FileSidebar({
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
+  onToggleDiff?: () => void | Promise<void>
   /** Called after a file is selected while diff mode is on. */
   onOpenDiffForFile?: (path: string) => void
   /** Called after a file is selected while diff mode is off (dismiss stale diff). */
@@ -411,6 +417,7 @@ export function FileSidebar({
   const initialLoadDone = useRef(false)
 
   const [showCreateMenu, setShowCreateMenu] = useState(false)
+  const [showDiffMenu, setShowDiffMenu] = useState(false)
   const createMenuRef = useRef<HTMLDivElement>(null)
 
   const [showSwitcher, setShowSwitcher] = useState(false)
@@ -1277,7 +1284,7 @@ export function FileSidebar({
         </div>
         {workspaceDir && (
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="relative shrink-0" ref={createMenuRef}>
+            <div className={`relative shrink-0 ${diffMode ? 'hidden' : ''}`} ref={createMenuRef}>
               <button
                 onClick={() => setShowCreateMenu((open) => !open)}
                 aria-label="New file or folder"
@@ -1317,35 +1324,80 @@ export function FileSidebar({
                 </div>
               )}
             </div>
+            {/* Diff toggle (split): icon toggles review mode, chevron picks baseline. */}
+            <div className="relative flex items-center shrink-0">
+              <button
+                data-testid="diff-toggle"
+                onClick={() => { void onToggleDiff?.() }}
+                aria-label="Toggle diff mode"
+                aria-pressed={diffMode}
+                data-tip="Toggle diff mode"
+                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                  diffMode
+                    ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                  }`}
+              >
+                <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+              {diffMode && isGitWorkspace && diffBaseSource && onChangeDiffBase && (
+                <button
+                  onClick={() => setShowDiffMenu((open) => !open)}
+                  aria-label="Comparison baseline"
+                  aria-expanded={showDiffMenu}
+                  data-tip="Compare against HEAD or Staged"
+                  className="flex items-center justify-center w-4 h-7 shrink-0 -ml-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95]"
+                >
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showDiffMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+                </button>
+              )}
+              {showDiffMenu && diffMode && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowDiffMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-40 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                    {(['head', 'index'] as const).map((src) => {
+                      const isActive = diffBaseSource === src
+                      return (
+                        <button
+                          key={src}
+                          onClick={() => {
+                            onChangeDiffBase?.(src)
+                            setShowDiffMenu(false)
+                          }}
+                          aria-pressed={isActive}
+                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                        >
+                          <span className="flex-1 min-w-0 font-sans font-medium truncate">
+                            {src === 'head' ? 'vs HEAD (committed)' : 'vs Staged'}
+                          </span>
+                          {isActive && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+            {/* AI assist toggle lives here now (right sidebar panel). */}
+            {setAiPanelOpen && (
+              <button
+                onClick={() => setAiPanelOpen?.(!aiPanelOpen)}
+                aria-label={aiPanelOpen ? 'Hide AI assist' : 'Show AI assist'}
+                aria-pressed={Boolean(aiPanelOpen)}
+                data-tip={aiPanelOpen ? 'Hide AI assist' : 'Show AI assist'}
+                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                  aiPanelOpen
+                    ? 'text-[var(--accent-brown)] bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                  }`}
+              >
+                <PanelRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            )}
           </div>
         )}
       </div>
 
-
-      {/* Diff baseline: what the open diff compares against. Tree-level
-          control, so it lives with the tree header, not the file footer. */}
-      {diffMode && isGitWorkspace && diffBaseSource && onChangeDiffBase && (
-        <div className="flex items-center gap-2 px-1 pb-1 shrink-0 select-none animate-fade-in">
-          <span className="text-[10px] font-sans text-[var(--text-muted)]">Compare</span>
-          <span className="flex items-center rounded-[7px] bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Comparison baseline">
-            {(['head', 'index'] as const).map((src) => (
-              <button
-                key={src}
-                type="button"
-                aria-pressed={diffBaseSource === src}
-                onClick={() => onChangeDiffBase(src)}
-                className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                  diffBaseSource === src
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                }`}
-              >
-                {src === 'head' ? 'HEAD' : 'Staged'}
-              </button>
-            ))}
-          </span>
-        </div>
-      )}
 
       {/* Loading state */}
       {loading && (
