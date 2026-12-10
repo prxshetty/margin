@@ -65,7 +65,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
               aria-pressed={filesOpen}
               className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
             >
-              <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">Files Panel</span>
+              <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">Sidebar</span>
               {filesOpen && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
             </button>
             {onToggleAi && (
@@ -77,7 +77,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
                 aria-pressed={Boolean(aiOpen)}
                 className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
               >
-                <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">AI Assist</span>
+                <span className="flex-1 min-w-0 text-left font-sans font-medium text-[11px] text-[var(--text)] truncate">Margin AI</span>
                 {aiOpen && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
               </button>
             )}
