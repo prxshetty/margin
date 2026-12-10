@@ -5,7 +5,7 @@ import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
 import { HoverTooltip } from '../components/HoverTooltip'
 import { useEditorStore, type ApiFileItem } from '../stores/editorStore'
-import { useSettingsStore } from '../stores/settingsStore'
+import { resolveParagraphSpacing, useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
 import { SettingsModal } from '../components/SettingsModal'
 import { RestoreConfirmModal } from '../components/RestoreConfirmModal'
@@ -254,16 +254,19 @@ export default function SimpleEditor() {
     const themeMode = settings.theme
     const themeFamily = settings.theme_family || 'sand'
     const textStyle = settings.text_style || 'system'
+    const paraSpacing = resolveParagraphSpacing(settings.paragraph_spacing)
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const applyTheme = () => {
       const isDark = themeMode === 'dark' || (themeMode === 'system' && media.matches)
       root.classList.toggle('dark', isDark)
       root.dataset.themeFamily = themeFamily
       root.dataset.textStyle = textStyle
+      root.dataset.paraSpacing = paraSpacing
       localStorage.setItem('simple-dark-mode', String(isDark))
       localStorage.setItem('simple-theme-mode', themeMode)
       localStorage.setItem('simple-theme-family', themeFamily)
       localStorage.setItem('simple-text-style', textStyle)
+      localStorage.setItem('simple-para-spacing', paraSpacing)
     }
 
     applyTheme()
@@ -271,7 +274,7 @@ export default function SimpleEditor() {
 
     media.addEventListener('change', applyTheme)
     return () => media.removeEventListener('change', applyTheme)
-  }, [settings?.theme, settings?.theme_family, settings?.text_style])
+  }, [settings?.theme, settings?.theme_family, settings?.text_style, settings?.paragraph_spacing])
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelWidth, setPanelWidth] = useState(() => getStoredWidth('simple-ai-panel-width', PANEL_DEFAULT_WIDTH))
   const aiDraggingRef = useRef(false)

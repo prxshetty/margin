@@ -644,6 +644,7 @@ class FileStorageService:
             "theme": "light",
             "theme_family": "sand",
             "text_style": "system",
+            "paragraph_spacing": "normal",
             "editor_stats": "both",
             "planner_include_outline": False,
             "history_turns": 5,
