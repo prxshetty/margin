@@ -230,7 +230,7 @@ export function AppearanceSettings({ settings, updateSettings, query }: { settin
 
       <FilterSection query={query} keywords="file management labels action buttons stage snapshot restore">
         <section>
-          <SectionLabel description={isGitWorkspace ? 'Display text labels on the Stage and Restore document toolbar buttons.' : 'Display text labels on the Snapshot and Restore document toolbar buttons.'}>File Management Buttons</SectionLabel>
+          <SectionLabel description={isGitWorkspace ? 'Display text labels on the Stage and Restore file actions in the sidebar.' : 'Display text labels on the Snapshot and Restore file actions in the sidebar.'}>File Management Buttons</SectionLabel>
           <SectionCard>
             <label className="flex items-center gap-2.5 cursor-pointer select-none">
               <input

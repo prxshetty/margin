@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { PanelLeft, Sparkles } from 'lucide-react'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
@@ -138,6 +138,9 @@ export default function SimpleEditor() {
   const setDiffBaseContent = useEditorStore((s) => s.setDiffBaseContent)
   const hasCommittedVersion = useEditorStore((s) => s.hasCommittedVersion)
   const currentStatus = useEditorStore((s) => s.currentFilePath ? s.fileStatusMap[s.currentFilePath] : undefined)
+  const isAiBusy = useEditorStore((s) =>
+    Boolean(s.aiRun) || Boolean(s.aiPendingEdit?.harness && s.aiPendingEdit.filePath === s.currentFilePath)
+  )
   const isGitWorkspace = useEditorStore((s) => s.isGitWorkspace)
   const openedFiles = useEditorStore((s) => s.openedFiles)
   const { showSettings, setShowSettings, settings } = useSettingsStore()
@@ -213,7 +216,9 @@ export default function SimpleEditor() {
     currentStatus === 'staged_renamed' ||
     currentStatus === 'staged_renamed_modified'
   const canRestore =
+    Boolean(currentFilePath) &&
     !isRestoring &&
+    !isAiBusy &&
     (isDeleted ||
       isRenamed ||
       (isStaged && hasCommittedVersion) ||
@@ -503,6 +508,34 @@ export default function SimpleEditor() {
     setShowRestoreModal(true)
   }
 
+  const stageDisabled = !currentFilePath || !hasDiffChanges || isStaging || isDeleted || isAiBusy
+  const stageTitle = isDeleted
+    ? isGitWorkspace
+      ? 'Cannot stage a deleted file'
+      : 'Cannot snapshot a deleted file'
+    : isAiBusy
+    ? 'Accept or reject the AI changes first'
+    : !hasDiffChanges
+    ? isGitWorkspace
+      ? 'No changes to stage'
+      : 'No changes to snapshot'
+    : isGitWorkspace
+    ? 'Stage current changes'
+    : 'Snapshot current baseline'
+  const restoreTitle = isDeleted
+    ? isGitWorkspace
+      ? 'Restore deleted file from repository'
+      : 'Restore deleted file from snapshot baseline'
+    : isAiBusy
+    ? 'Accept or reject the AI changes first'
+    : !canRestore
+    ? 'No changes to restore'
+    : isGitWorkspace
+    ? isStaged && hasCommittedVersion
+      ? 'Restore committed baseline version (unstage & revert)'
+      : 'Restore staged/baseline version'
+    : 'Restore snapshot baseline'
+
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -564,6 +597,15 @@ export default function SimpleEditor() {
             setFilesPanelOpen={setFilesPanelOpen}
             aiPanelOpen={panelOpen}
             setAiPanelOpen={setPanelOpen}
+            onStage={handleStageOrSnapshot}
+            onRestore={handleOpenRestore}
+            stageDisabled={stageDisabled}
+            restoreDisabled={!canRestore}
+            stageLabel={isGitWorkspace ? 'Stage' : 'Snapshot'}
+            stageTitle={stageTitle}
+            restoreTitle={restoreTitle}
+            isStaging={isStaging}
+            isRestoring={isRestoring}
           />
         </div>
         <div
@@ -582,13 +624,24 @@ export default function SimpleEditor() {
 
       {/* Floating Manuscript Editor Card */}
       <div className="editor-card flex-1 bg-[var(--bg)] border border-[var(--border-subtle)] rounded-[14px] shadow-[0_2px_8px_rgba(0,0,0,0.03),0_16px_48px_rgba(0,0,0,0.06)] flex flex-col overflow-hidden min-w-0 select-text animate-scale-in relative">
-        {/* Floating Sidebar Restore Controls inside the Editor Card */}
+        {/* Floating layout controls: files panel + AI assist */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5">
-          {!filesPanelOpen && (
+          {filesPanelOpen ? (
+            <button
+              onClick={() => setFilesPanelOpen(false)}
+              aria-label="Hide files panel"
+              aria-pressed
+              title="Hide files panel"
+              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+            >
+              <PanelLeft className="w-3.5 h-3.5" strokeWidth={2} />
+            </button>
+          ) : (
             <button
               onClick={() => setFilesPanelOpen(true)}
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9]"
+              aria-label="Show files panel"
               title="Show files panel"
+              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -596,6 +649,18 @@ export default function SimpleEditor() {
               </svg>
             </button>
           )}
+          <button
+            onClick={() => setPanelOpen(!panelOpen)}
+            aria-label={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
+            aria-pressed={panelOpen}
+            title={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
+            className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${panelOpen
+              ? 'text-[var(--accent-brown)] bg-[var(--bg-icon)]/40 hover:text-[var(--text-heading)]'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
+              }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
+          </button>
         </div>
 
         {/* Deleted File Warning Banner */}
@@ -615,80 +680,14 @@ export default function SimpleEditor() {
           <NovelEditor showInlinePopup={true} onSave={handleSave} />
         </div>
 
-        {/* Bottom Toolbar / Status Bar - only rendered when a document is selected */}
-        {Boolean(currentFilePath) && (
-          <div className="editor-bottom-bar shrink-0 px-4 py-2 flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] bg-[var(--bg)]/90 backdrop-blur-[2px] z-10 select-none">
-            {/* Left: State Actions (Stage / Snapshot -> Restore) */}
-            <div className="flex items-center gap-1.5 shrink-0 animate-fade-in">
-              {/* Stage / Snapshot */}
-              <button
-                onClick={handleStageOrSnapshot}
-                disabled={!hasDiffChanges || isStaging || isDeleted}
-                className={`px-2.5 py-1 rounded-[6px] text-[10px] font-medium shadow-sm transition-all flex items-center gap-1.5 ${
-                  hasDiffChanges && !isStaging && !isDeleted
-                    ? 'bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] hover:border-[var(--text-secondary)] text-[var(--text)] hover:text-[var(--text-heading)] cursor-pointer active:scale-[0.98]'
-                    : 'bg-[var(--bg-disabled)]/40 border border-transparent text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                }`}
-                title={
-                  isDeleted
-                    ? isGitWorkspace
-                      ? 'Cannot stage a deleted file'
-                      : 'Cannot snapshot a deleted file'
-                    : !hasDiffChanges
-                    ? isGitWorkspace
-                      ? 'No changes to stage'
-                      : 'No changes to snapshot'
-                    : isGitWorkspace
-                    ? 'Stage current changes'
-                    : 'Snapshot current baseline'
-                }
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    hasDiffChanges && !isDeleted ? 'bg-[var(--accent-brown)]' : 'bg-[var(--text-disabled)]'
-                  }`}
-                />
-                {settings?.show_file_action_labels && <span>{isGitWorkspace ? 'Stage' : 'Snapshot'}</span>}
-              </button>
-
-              {/* Restore (Undo / Revert to staged or snapshot version) */}
-              <button
-                onClick={handleOpenRestore}
-                disabled={!canRestore}
-                className={`px-2.5 py-1 rounded-[6px] text-[10px] font-medium shadow-sm transition-all flex items-center gap-1.5 ${
-                  canRestore
-                    ? 'bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] hover:border-[var(--danger)] text-[var(--text)] hover:text-[var(--danger)] cursor-pointer active:scale-[0.98]'
-                    : 'bg-[var(--bg-disabled)]/40 border border-transparent text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                }`}
-                title={
-                  isDeleted
-                    ? isGitWorkspace
-                      ? 'Restore deleted file from repository'
-                      : 'Restore deleted file from snapshot baseline'
-                    : !canRestore
-                    ? 'No changes to restore'
-                    : isGitWorkspace
-                    ? isStaged && hasCommittedVersion
-                      ? 'Restore committed baseline version (unstage & revert)'
-                      : 'Restore staged/baseline version'
-                    : 'Restore snapshot baseline'
-                }
-              >
-                <RotateCcw className="w-3 h-3" />
-                {settings?.show_file_action_labels && <span>Restore</span>}
-              </button>
+        {/* Bottom bar keeps only the stats pill; file actions live in the sidebar footer. */}
+        {Boolean(currentFilePath) && settings?.editor_stats && settings.editor_stats !== 'none' && (
+          <div className="editor-bottom-bar shrink-0 px-4 py-2 flex items-center justify-end gap-4 border-t border-[var(--border-subtle)] bg-[var(--bg)]/90 backdrop-blur-[2px] z-10 select-none">
+            <div className="px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none animate-fade-in">
+              {settings.editor_stats === 'words' && `${wordCount} words`}
+              {settings.editor_stats === 'characters' && `${charCount} characters`}
+              {settings.editor_stats === 'both' && `${wordCount} words · ${charCount} chars`}
             </div>
-
-            {/* Right: Stats Pill */}
-            {settings?.editor_stats && settings.editor_stats !== 'none' && (
-              <div className="shrink-0 flex items-center justify-end animate-fade-in">
-                <div className="px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none">
-                  {settings.editor_stats === 'words' && `${wordCount} words`}
-                  {settings.editor_stats === 'characters' && `${charCount} characters`}
-                  {settings.editor_stats === 'both' && `${wordCount} words · ${charCount} chars`}
-                </div>
-              </div>
-            )}
           </div>
         )}
 

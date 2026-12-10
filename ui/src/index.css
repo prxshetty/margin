@@ -1,5 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=SUSE:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap');
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* App chrome uses SUSE; paths/status/meta use JetBrains Mono. The editor's
+   own faces (--font-editor / --font-editor-heading) are deliberately not
+   mapped here so manuscript text keeps its chosen serif. */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+}
 
 /* ── Light theme ─────────────────────────── */
 :root {
@@ -55,10 +64,10 @@
   --ai-diff-highlight: rgba(52, 101, 56, 0.10);
   --ai-diff-border: rgba(52, 101, 56, 0.35);
 
-  --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-ui: 'SUSE', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-editor: var(--font-ui);
   --font-editor-heading: var(--font-editor);
-  --font-code: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
+  --font-code: 'JetBrains Mono', ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
   --editor-font-size: 0.9375rem;
   --editor-line-height: 1.75;
   --editor-letter-spacing: 0;
