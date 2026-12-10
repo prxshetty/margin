@@ -1018,6 +1018,10 @@ export function FileSidebar({
   const rootFiles = sidebarFiles.filter((f) => !f.path.includes('/'))
   const currentStatus = currentFilePath ? fileStatusMap[currentFilePath] : undefined
   const isStaged = ['staged', 'staged_modified', 'staged_renamed', 'staged_renamed_modified', 'staged_deleted'].includes(currentStatus ?? '')
+  // The footer toggle shows the NEXT action: while unstaged edits remain
+  // (incl. edits made after staging), offer Stage; Unstage only appears once
+  // the staged content is clean (nothing left to stage).
+  const showUnstage = isStaged && stageDisabled
 
   const profiles = settings?.workspace_profiles || []
   const activeName = (() => {
@@ -1371,22 +1375,22 @@ export function FileSidebar({
           <div className="flex items-center gap-1.5">
             <button
               data-testid="stage-action"
-              data-stage-state={isStaged ? 'unstage' : 'stage'}
-              onClick={() => { void (isStaged ? onUnstage?.() : onStage?.()) }}
-              disabled={isStaged ? unstageDisabled : stageDisabled}
-              aria-label={isStaged ? 'Unstage' : stageLabel}
+              data-stage-state={showUnstage ? 'unstage' : 'stage'}
+              onClick={() => { void (showUnstage ? onUnstage?.() : onStage?.()) }}
+              disabled={showUnstage ? unstageDisabled : stageDisabled}
+              aria-label={showUnstage ? 'Unstage' : stageLabel}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                (isStaged ? unstageDisabled : stageDisabled)
+                (showUnstage ? unstageDisabled : stageDisabled)
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
               }`}
             >
-              {isStaged ? (
+              {showUnstage ? (
                 <Undo2 className="w-3 h-3 shrink-0" strokeWidth={2} />
               ) : (
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
               )}
-              <span>{isStaged ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
+              <span>{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
             </button>
             <button
               data-testid="diff-action"
