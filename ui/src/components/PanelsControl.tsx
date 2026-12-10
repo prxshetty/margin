@@ -27,11 +27,11 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
         className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
           filesOpen
-            ? 'text-[var(--text-heading)] bg-[var(--bg-icon)]/40'
-            : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
+            ? 'text-[var(--text-heading)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
           }`}
       >
-        <PanelLeft className="w-3.5 h-3.5" strokeWidth={2} />
+        <PanelLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
       </button>
     )
   }

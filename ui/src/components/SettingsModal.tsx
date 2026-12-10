@@ -70,7 +70,12 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
   const active = TABS.find((t) => t.id === activeTab) ?? TABS[0]
 
   return (
-    <div className="fixed inset-0 bg-black/15 dark:bg-black/45 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4 font-sans">
+    <div
+      className="fixed inset-0 bg-black/15 dark:bg-black/45 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4 font-sans"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="bg-[var(--bg)] border border-[var(--border-subtle)] w-full max-w-4xl rounded-[16px] shadow-none flex flex-col h-[720px] max-h-[90vh] overflow-hidden transform transition-all animate-scale-in">
         <div className="flex flex-1 overflow-hidden">
           {/* Sidebar Tabs */}

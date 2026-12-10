@@ -21,7 +21,7 @@ import { wordDiff, type CharRange } from './wordDiff'
 import { blockKind, normalizePlain, plainBlockText, splitParas, type BlockKind } from './markdownPlain'
 
 export interface ReviewDecorationHandlers {
-  onDecide: (hunkId: string, decision: 'accepted' | 'rejected') => void
+  onDecide: (hunkId: string, decision: 'accepted' | 'rejected') => Promise<void> | void
 }
 
 interface CurrentBlock {
@@ -147,36 +147,42 @@ function ghostElement(para: BaselinePara, removedRanges: CharRange[]): HTMLEleme
 const SVG_CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M20 6 9 17l-5-5"></path></svg>'
 const SVG_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>'
 
-function actionElement(hunkId: string, handlers: ReviewDecorationHandlers): HTMLElement {
+function actionElement(hunkIds: string[], handlers: ReviewDecorationHandlers): HTMLElement {
   const root = document.createElement('div')
   root.className = 'dv-actions review-actions'
   root.setAttribute('contenteditable', 'false')
   root.setAttribute('draggable', 'false')
 
+  const decideAll = async (decision: 'accepted' | 'rejected') => {
+    for (const hunkId of hunkIds) {
+      await handlers.onDecide(hunkId, decision)
+    }
+  }
+
   const accept = document.createElement('button')
   accept.type = 'button'
   accept.className = 'dv-btn dv-btn-accept'
-  accept.setAttribute('aria-label', `Accept changes (${hunkId})`)
+  accept.setAttribute('aria-label', `Accept changes (${hunkIds.join(', ')})`)
   accept.title = 'Accept changes'
   accept.innerHTML = SVG_CHECK
   accept.addEventListener('mousedown', (e) => e.preventDefault())
   accept.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    handlers.onDecide(hunkId, 'accepted')
+    void decideAll('accepted')
   })
 
   const reject = document.createElement('button')
   reject.type = 'button'
   reject.className = 'dv-btn dv-btn-reject'
-  reject.setAttribute('aria-label', `Reject changes (${hunkId})`)
+  reject.setAttribute('aria-label', `Reject changes (${hunkIds.join(', ')})`)
   reject.title = 'Reject changes'
   reject.innerHTML = SVG_X
   reject.addEventListener('mousedown', (e) => e.preventDefault())
   reject.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    handlers.onDecide(hunkId, 'rejected')
+    void decideAll('rejected')
   })
 
   root.appendChild(accept)
@@ -251,6 +257,20 @@ export function buildReviewDecorations(
     )
   const isPending = (hunkId: string) => decisionFor(review.decisions, hunkId) === 'pending'
 
+  // Several hunks can land on the same paragraph (e.g. a heading deletion
+  // attaching to the following block). Merge their actions into ONE widget
+  // per host position so decisions never render as duplicate pairs.
+  const actionsByHost = new Map<string, { pos: number; inline: boolean; hunkIds: string[] }>()
+  const queueAction = (pos: number, inline: boolean, hunkId: string) => {
+    const key = `${pos}:${inline ? 'i' : 'b'}`
+    const entry = actionsByHost.get(key)
+    if (entry) {
+      if (!entry.hunkIds.includes(hunkId)) entry.hunkIds.push(hunkId)
+    } else {
+      actionsByHost.set(key, { pos, inline, hunkIds: [hunkId] })
+    }
+  }
+
   for (const op of ops) {
     if (op.tag === 'equal') continue
     const groupBase = baselineParas.slice(prefix + op.i1, prefix + op.i2)
@@ -308,10 +328,8 @@ export function buildReviewDecorations(
       pushGhost(groupBase[k], anchorPos, [])
     }
 
-    // One inline action widget per matched pending hunk, at the end of the
-    // group's last current block (or the preceding block for deletions).
-    for (const hunkId of groupHunkIds) {
-      const el = actionElement(hunkId, handlers)
+    // Queue one merged inline action widget per host position.
+    if (groupHunkIds.length > 0) {
       const lastCur = groupCur[groupCur.length - 1]
       const prevBlock = currentBlocks[prefix + op.j1 - 1]
       const host = lastCur ?? prevBlock
@@ -319,15 +337,21 @@ export function buildReviewDecorations(
         const textEnd = host.charPos.length > 0
           ? host.charPos[host.charPos.length - 1] + 1
           : host.pos + 1
-        decorations.push(
-          Decoration.widget(textEnd, el, { side: 1, inline: true, ignoreSelection: true })
-        )
+        for (const hunkId of groupHunkIds) queueAction(textEnd, true, hunkId)
       } else {
-        decorations.push(
-          Decoration.widget(anchorPos, el, { side: -1, ignoreSelection: true })
-        )
+        for (const hunkId of groupHunkIds) queueAction(anchorPos, false, hunkId)
       }
     }
+  }
+
+  for (const entry of actionsByHost.values()) {
+    decorations.push(
+      Decoration.widget(entry.pos, actionElement(entry.hunkIds, handlers), {
+        side: entry.inline ? 1 : -1,
+        inline: entry.inline,
+        ignoreSelection: true,
+      })
+    )
   }
 
   return DecorationSet.create(doc, decorations)

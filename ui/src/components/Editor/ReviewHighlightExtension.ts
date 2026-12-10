@@ -22,7 +22,7 @@ function activeReview(): ReviewState | null {
   return review && review.filePath === editorState.currentFilePath ? review : null
 }
 
-function handleDecide(hunkId: string, decision: 'accepted' | 'rejected') {
+async function handleDecide(hunkId: string, decision: 'accepted' | 'rejected'): Promise<void> {
   const review = activeReview()
   const editor = useEditorStore.getState().editor
   if (!review || !editor || editor.isDestroyed) return
@@ -31,10 +31,12 @@ function handleDecide(hunkId: string, decision: 'accepted' | 'rejected') {
   // shifted lines); hunk ids are base-stable, so the clicked id stays valid.
   const markdown = storage.markdown ? storage.markdown.getMarkdown() : useEditorStore.getState().content
   refreshReviewHunks(review.key, review.baseContent, markdown)
-  applyHunkDecision(review.key, hunkId, decision).catch((err) => {
+  try {
+    await applyHunkDecision(review.key, hunkId, decision)
+  } catch (err) {
     console.error('Failed to apply review decision:', err)
     toast.error('Could not save the reviewed changes — nothing was lost.')
-  })
+  }
 }
 
 /**
