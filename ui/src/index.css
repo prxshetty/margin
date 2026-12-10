@@ -1642,10 +1642,9 @@ body {
   line-height: var(--editor-line-height, 1.75);
   color: var(--text);
 }
-.dv-section { margin-bottom: 22px; }
-.dv-section:last-child { margin-bottom: 0; }
+.dv-change { margin: 4px 0; }
 .dv-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dv-line.is-ctx { color: var(--text-secondary); }
+.dv-line.is-ctx { color: var(--text); }
 .dv-line.is-del {
   color: var(--dr-del-ink);
   text-decoration: line-through;

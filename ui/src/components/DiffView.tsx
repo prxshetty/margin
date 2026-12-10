@@ -6,6 +6,7 @@ import {
   decisionFor,
   diffHunks,
   reviewKey,
+  splitLines,
 } from '../lib/diffReview'
 import { applyHunkDecision } from '../lib/applyHarnessResult'
 import { useReviewStore } from '../stores/reviewStore'
@@ -27,15 +28,19 @@ const DECISION_LABEL: Record<string, string> = {
   edited: 'Edited',
 }
 
+type Segment =
+  | { kind: 'equal'; lines: string[] }
+  | { kind: 'change'; hunk: DiffHunk }
+
 /**
- * Full-pane diff mode: replaces the manuscript surface while open, so the
- * writer judges changes in reading context instead of a popup over the page.
- * When an AI review is active for this file, each hunk also carries its
- * Accept / Reject / Edit decisions here — the chat panel stays a chat.
+ * Full-pane diff mode, VS Code style for prose: the whole manuscript stays in
+ * place and changes are colored passages inside it (added highlighted,
+ * removed struck through), instead of detached hunk snippets. When an AI
+ * review is active for this file, Accept / Reject / Edit sit inline at each
+ * change; a manual diff is read-only.
  */
 export function DiffView({ filePath, baseContent, baseLabel, content, onClose, onOpenReview }: DiffViewProps) {
-  const hunks = useMemo(() => diffHunks(baseContent, content), [baseContent, content])
-  const counts = useMemo(() => countReview(hunks, {}), [hunks])
+  const previewHunks = useMemo(() => diffHunks(baseContent, content), [baseContent, content])
   const name = filePath.includes('/') ? filePath.slice(filePath.lastIndexOf('/') + 1) : filePath
 
   const workspace = useSettingsStore((s) => s.settings?.linked_workspace_dir ?? null)
@@ -45,6 +50,30 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
   )
   const review = useReviewStore((s) => s.reviews[key])
   const [busy, setBusy] = useState(false)
+
+  const hunks = review?.hunks ?? previewHunks
+  const counts = review
+    ? countReview(review.hunks, review.decisions)
+    : countReview(previewHunks, {})
+
+  // Walk the baseline once, interleaving unchanged stretches with changes, so
+  // the reader keeps their place in the document between hunks.
+  const segments = useMemo<Segment[]>(() => {
+    const baseLines = splitLines(baseContent)
+    const out: Segment[] = []
+    let cursor = 0
+    for (const hunk of hunks) {
+      if (hunk.baseStart > cursor) {
+        out.push({ kind: 'equal', lines: baseLines.slice(cursor, hunk.baseStart) })
+      }
+      out.push({ kind: 'change', hunk })
+      cursor = hunk.baseEnd
+    }
+    if (cursor < baseLines.length) {
+      out.push({ kind: 'equal', lines: baseLines.slice(cursor) })
+    }
+    return out
+  }, [baseContent, hunks])
 
   const decide = async (hunk: DiffHunk, decision: 'accepted' | 'rejected' | 'edited', editedContent?: string) => {
     if (!review || busy) return
@@ -89,7 +118,11 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
           <span className="mx-1 text-[var(--text-muted)]">·</span>
           <b className="text-[var(--dr-del-ink)]">−{counts.removed}</b>
         </span>
-        {!review && onOpenReview && (
+        {review ? (
+          <span className="text-[10px] text-[var(--text-muted)]">
+            {counts.decided}/{counts.total} decided
+          </span>
+        ) : onOpenReview && (
           <button
             onClick={onOpenReview}
             aria-label="Review these changes hunk by hunk"
@@ -102,17 +135,32 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
 
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="dv-prose">
-          {hunks.length === 0 ? (
+          {segments.length === 0 ? (
             <p className="dv-empty">No differences against {baseLabel.toLowerCase()}.</p>
           ) : (
-            hunks.map((hunk) => (
-              <DiffSection
-                key={hunk.id}
-                hunk={hunk}
-                decision={review ? decisionFor(review.decisions, hunk.id) : null}
-                busy={busy}
-                onDecide={review ? decide : undefined}
-              />
+            segments.map((seg, i) => seg.kind === 'equal' ? (
+              <div key={`eq-${i}`}>
+                {seg.lines.map((line, j) => (
+                  <p key={j} className="dv-line is-ctx">{line || '\u00a0'}</p>
+                ))}
+              </div>
+            ) : (
+              <div key={seg.hunk.id} className="dv-change">
+                {seg.hunk.baseLines.map((line, j) => (
+                  <p key={`del-${j}`} className="dv-line is-del">{line || '\u00a0'}</p>
+                ))}
+                {seg.hunk.currentLines.map((line, j) => (
+                  <p key={`add-${j}`} className="dv-line is-add">{line || '\u00a0'}</p>
+                ))}
+                {review && (
+                  <HunkDecisionRow
+                    hunk={seg.hunk}
+                    decision={decisionFor(review.decisions, seg.hunk.id)}
+                    busy={busy}
+                    onDecide={decide}
+                  />
+                )}
+              </div>
             ))
           )}
         </div>
@@ -121,94 +169,76 @@ export function DiffView({ filePath, baseContent, baseLabel, content, onClose, o
   )
 }
 
-function DiffSection({ hunk, decision, busy, onDecide }: {
+function HunkDecisionRow({ hunk, decision, busy, onDecide }: {
   hunk: DiffHunk
-  decision: string | null
+  decision: string
   busy: boolean
-  onDecide?: (hunk: DiffHunk, decision: 'accepted' | 'rejected' | 'edited', editedContent?: string) => Promise<void>
+  onDecide: (hunk: DiffHunk, decision: 'accepted' | 'rejected' | 'edited', editedContent?: string) => Promise<void>
 }) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(() => hunk.currentLines.join('\n'))
-  const reviewActive = Boolean(onDecide && decision !== null)
 
   return (
-    <section className="dv-section" aria-label={`Changes: ${hunk.removed} lines removed, ${hunk.added} lines added`}>
-      {hunk.contextBefore.map((line, i) => (
-        <p key={`cb-${i}`} className="dv-line is-ctx">{line || '\u00a0'}</p>
-      ))}
-      {hunk.baseLines.map((line, i) => (
-        <p key={`del-${i}`} className="dv-line is-del">{line || '\u00a0'}</p>
-      ))}
-      {hunk.currentLines.map((line, i) => (
-        <p key={`add-${i}`} className="dv-line is-add">{line || '\u00a0'}</p>
-      ))}
-      {hunk.contextAfter.map((line, i) => (
-        <p key={`ca-${i}`} className="dv-line is-ctx">{line || '\u00a0'}</p>
-      ))}
-
-      {reviewActive && onDecide && (
-        <div className="dv-actions">
-          {decision === 'pending' ? (
-            <>
-              <button
-                type="button"
-                className="dv-btn dv-btn-accept"
-                disabled={busy}
-                aria-label={`Accept these changes (${hunk.header})`}
-                onClick={() => { void onDecide(hunk, 'accepted') }}
-              >
-                <Check size={11} strokeWidth={2.5} aria-hidden="true" />
-                Accept
-              </button>
-              <button
-                type="button"
-                className="dv-btn dv-btn-reject"
-                disabled={busy}
-                aria-label={`Reject these changes (${hunk.header})`}
-                onClick={() => { void onDecide(hunk, 'rejected') }}
-              >
-                <X size={11} strokeWidth={2.5} aria-hidden="true" />
-                Reject
-              </button>
-              <button
-                type="button"
-                className="dv-btn"
-                disabled={busy}
-                aria-label={`Edit these changes (${hunk.header})`}
-                aria-expanded={editing}
-                onClick={() => { setDraft(hunk.currentLines.join('\n')); setEditing((v) => !v) }}
-              >
-                <Pencil size={11} strokeWidth={2} aria-hidden="true" />
-                Edit
-              </button>
-            </>
-          ) : (
-            <span className="dv-chip">{DECISION_LABEL[decision ?? ''] ?? decision}</span>
-          )}
-          {editing && decision === 'pending' && (
-            <div className="dv-edit">
-              <textarea
-                className="dv-edit-input"
-                aria-label={`Edited text (${hunk.header})`}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                rows={Math.max(2, Math.min(8, draft.split('\n').length))}
-              />
-              <div className="dv-edit-actions">
-                <button
-                  type="button"
-                  className="dv-btn dv-btn-accept"
-                  disabled={busy}
-                  onClick={() => { setEditing(false); void onDecide(hunk, 'edited', draft) }}
-                >
-                  Save edit
-                </button>
-                <button type="button" className="dv-btn" onClick={() => setEditing(false)}>Cancel</button>
-              </div>
-            </div>
-          )}
+    <div className="dv-actions">
+      {decision === 'pending' ? (
+        <>
+          <button
+            type="button"
+            className="dv-btn dv-btn-accept"
+            disabled={busy}
+            aria-label={`Accept these changes (${hunk.header})`}
+            onClick={() => { void onDecide(hunk, 'accepted') }}
+          >
+            <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+            Accept
+          </button>
+          <button
+            type="button"
+            className="dv-btn dv-btn-reject"
+            disabled={busy}
+            aria-label={`Reject these changes (${hunk.header})`}
+            onClick={() => { void onDecide(hunk, 'rejected') }}
+          >
+            <X size={11} strokeWidth={2.5} aria-hidden="true" />
+            Reject
+          </button>
+          <button
+            type="button"
+            className="dv-btn"
+            disabled={busy}
+            aria-label={`Edit these changes (${hunk.header})`}
+            aria-expanded={editing}
+            onClick={() => { setDraft(hunk.currentLines.join('\n')); setEditing((v) => !v) }}
+          >
+            <Pencil size={11} strokeWidth={2} aria-hidden="true" />
+            Edit
+          </button>
+        </>
+      ) : (
+        <span className="dv-chip">{DECISION_LABEL[decision] ?? decision}</span>
+      )}
+      {editing && decision === 'pending' && (
+        <div className="dv-edit">
+          <textarea
+            className="dv-edit-input"
+            aria-label={`Edited text (${hunk.header})`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={Math.max(2, Math.min(8, draft.split('\n').length))}
+          />
+          <div className="dv-edit-actions">
+            <button
+              type="button"
+              className="dv-btn dv-btn-accept"
+              disabled={busy}
+              onClick={() => { setEditing(false); void onDecide(hunk, 'edited', draft) }}
+            >
+              Save edit
+            </button>
+            <button type="button" className="dv-btn" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
         </div>
       )}
-    </section>
+    </div>
   )
 }
