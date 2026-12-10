@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { applyHarnessResult, applyHunkDecision, resolveHarnessReview } from '../applyHarnessResult'
+import { applyHarnessResult, applyHunkDecision, openReviewFor, resolveHarnessReview } from '../applyHarnessResult'
 import { refuseWhileAiBusy, savableContent } from '../aiRunGuard'
 import { useEditorStore, type FileEntry } from '../../stores/editorStore'
 import { useReviewStore } from '../../stores/reviewStore'
@@ -96,5 +96,19 @@ describe('hunk-level harness review', () => {
     expect(next.decisions[review.hunks[0].id]).toMatchObject({ decision: 'edited', editedContent: 'X' })
     expect(next.hunks).toHaveLength(2)
     expect(useEditorStore.getState().aiPendingEdit).not.toBeNull()
+  })
+
+  it('rejecting a manual review against an empty base never deletes authored text', async () => {
+    // New file with no staged/committed version: the empty base is synthetic,
+    // so "restore to before" must not clear the page.
+    useEditorStore.setState({ content: '# Hero\n\nfix this' })
+    const review = openReviewFor(A, '', '# Hero\n\nfix this', 'manual')
+    expect(review).not.toBeNull()
+    expect(review!.hunks.length).toBeGreaterThan(0)
+
+    for (const hunk of [...review!.hunks]) {
+      await applyHunkDecision(review!.key, hunk.id, 'rejected')
+    }
+    expect(useEditorStore.getState().content).toBe('# Hero\n\nfix this')
   })
 })

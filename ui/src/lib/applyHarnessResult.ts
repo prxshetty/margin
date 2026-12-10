@@ -2,6 +2,7 @@ import { API_BASE } from './api'
 import { useEditorStore } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useReviewStore } from '../stores/reviewStore'
+import { toast } from '../stores/toastStore'
 import {
   type DecisionMap,
   type ReviewSource,
@@ -307,7 +308,17 @@ export async function commitReview(review: ReviewState): Promise<boolean> {
     useReviewStore.getState().closeReview(review.key)
     return false
   }
-  const rebuilt = rebuildDocument(s.content, review.hunks, review.decisions)
+  // Same synthetic-empty guard as applyHunkDecision, for direct callers.
+  const decisions =
+    review.source === 'manual' && review.baseContent === ''
+      ? Object.fromEntries(
+          Object.entries(review.decisions).map(([id, d]) => [
+            id,
+            d.decision === 'rejected' ? { ...d, decision: 'accepted' as const } : d,
+          ]),
+        )
+      : review.decisions
+  const rebuilt = rebuildDocument(s.content, review.hunks, decisions)
   writeToEditor(rebuilt)
   if (review.source === 'harness') {
     // Disk still holds the agent's version, so write the reviewed text there.
@@ -341,7 +352,15 @@ export async function applyHunkDecision(
 ): Promise<boolean> {
   const review = useReviewStore.getState().reviews[key]
   if (!review || review.filePath !== useEditorStore.getState().currentFilePath) return false
-  const decisions = withDecision(review.decisions, hunkId, { decision, ...extras })
+  // A manual review against the synthetic empty base (new file with no
+  // staged or committed version) has nothing to restore: rejecting must
+  // never delete text the user authored. Keep it, like an accept.
+  const effectiveDecision =
+    review.source === 'manual' && review.baseContent === '' && decision === 'rejected' ? 'accepted' : decision
+  if (effectiveDecision !== decision) {
+    toast.info('Nothing to restore — this file has no earlier version yet.')
+  }
+  const decisions = withDecision(review.decisions, hunkId, { decision: effectiveDecision, ...extras })
   const next = { ...review, decisions }
   useReviewStore.getState().updateReview(key, { decisions })
   if (countReview(review.hunks, decisions).remaining === 0) {

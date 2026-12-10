@@ -423,6 +423,7 @@ export function FileSidebar({
   const [showCreateMenu, setShowCreateMenu] = useState(false)
   const [showDiffMenu, setShowDiffMenu] = useState(false)
   const [showStageMenu, setShowStageMenu] = useState(false)
+  const stageMenuRef = useRef<HTMLDivElement>(null)
   const createMenuRef = useRef<HTMLDivElement>(null)
 
   const [showSwitcher, setShowSwitcher] = useState(false)
@@ -596,12 +597,16 @@ export function FileSidebar({
       if (ctxMenuRef.current && !ctxMenuRef.current.contains(e.target as Node)) {
         setCtxMenu(null)
       }
+      if (stageMenuRef.current && !stageMenuRef.current.contains(e.target as Node)) {
+        setShowStageMenu(false)
+      }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowCreateMenu(false)
         setShowSwitcher(false)
         setCtxMenu(null)
+        setShowStageMenu(false)
       }
     }
     // Portaled menus are position snapshots — dismiss on scroll/resize.
@@ -610,7 +615,7 @@ export function FileSidebar({
       setShowSwitcher(false)
       setCtxMenu(null)
     }
-    if (showCreateMenu || showSwitcher || ctxMenu) {
+    if (showCreateMenu || showSwitcher || ctxMenu || showStageMenu) {
       document.addEventListener('mousedown', handleClickOutside)
       document.addEventListener('keydown', handleKeyDown)
       document.addEventListener('scroll', handleViewportChange, true)
@@ -622,7 +627,7 @@ export function FileSidebar({
       document.removeEventListener('scroll', handleViewportChange, true)
       window.removeEventListener('resize', handleViewportChange)
     }
-  }, [showCreateMenu, showSwitcher, ctxMenu])
+  }, [showCreateMenu, showSwitcher, ctxMenu, showStageMenu])
 
   // Auto-fetch from backend whenever linked workspace directory changes
   useEffect(() => {
@@ -1578,14 +1583,18 @@ export function FileSidebar({
           shown only when there is an active document in the editor. */}
       {currentFilePath && (
         <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
+            <div ref={stageMenuRef} className="relative flex min-w-0">
             <button
               data-testid="stage-action"
               data-stage-state={showUnstage ? 'unstage' : 'stage'}
-              onClick={() => { void (showUnstage ? onUnstage?.() : onStage?.()) }}
+              onClick={() => {
+                setShowStageMenu(false)
+                void (showUnstage ? onUnstage?.() : onStage?.())
+              }}
               disabled={showUnstage ? unstageDisabled : stageDisabled}
               aria-label={showUnstage ? 'Unstage' : stageLabel}
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+              className={`flex flex-1 min-w-0 items-center justify-center gap-1.5 h-7 px-2 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 (showUnstage ? unstageDisabled : stageDisabled)
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
@@ -1596,51 +1605,49 @@ export function FileSidebar({
               ) : (
                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
               )}
-              <span>{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
+              <span className="truncate">{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
             </button>
             {isGitWorkspace && onStageAll && (
-              <div className="relative flex items-center shrink-0 -ml-1">
+              <>
                 <button
                   data-testid="stage-menu-toggle"
                   onClick={() => setShowStageMenu((open) => !open)}
                   aria-label="Stage options"
                   aria-expanded={showStageMenu}
                   data-tip="Stage options"
-                  className="flex items-center justify-center w-4 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+                  className="flex items-center justify-center w-6 h-7 shrink-0 -ml-1.5 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
                 >
                   <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showStageMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
                 </button>
                 {showStageMenu && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setShowStageMenu(false)} />
-                    <div className="absolute left-0 bottom-full mb-1.5 z-50 w-44 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
-                      <button
-                        onClick={() => {
-                          setShowStageMenu(false)
-                          void onStageAll()
-                        }}
-                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
-                      >
-                        <span className="flex-1 min-w-0 font-sans font-medium truncate">Stage all changes</span>
-                      </button>
-                    </div>
-                  </>
+                  <div className="absolute left-0 bottom-full mb-1.5 z-50 w-44 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                    <button
+                      onClick={() => {
+                        setShowStageMenu(false)
+                        void onStageAll()
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                    >
+                      <span className="flex-1 min-w-0 font-sans font-medium truncate">Stage all changes</span>
+                    </button>
+                  </div>
                 )}
-              </div>
+              </>
             )}
+            </div>
             <button
               data-testid="restore-action"
               onClick={() => { void onRestore?.() }}
               disabled={restoreDisabled}
               aria-label="Restore"
-              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+              className={`flex w-full min-w-0 items-center justify-center gap-1.5 h-7 px-2 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 restoreDisabled
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--danger)] cursor-pointer'
               }`}
             >
               <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
-              <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>
+              <span className="truncate">{isRestoring ? 'Restoring…' : 'Restore'}</span>
             </button>
             {isGitWorkspace && (
               <button
@@ -1649,14 +1656,14 @@ export function FileSidebar({
                 onClick={openCommitPopup}
                 disabled={!(canCommit || anyChanges) || isCommitting}
                 aria-label="Commit this file"
-                className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                className={`flex w-full min-w-0 items-center justify-center gap-1.5 h-7 px-2 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                   !(canCommit || anyChanges) || isCommitting
                     ? 'text-[var(--text-disabled)] cursor-not-allowed'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
                 }`}
               >
                 <GitCommitHorizontal className="w-3 h-3 shrink-0" strokeWidth={2} />
-                <span>{isCommitting ? 'Committing…' : 'Commit'}</span>
+                <span className="truncate">{isCommitting ? 'Committing…' : 'Commit'}</span>
               </button>
             )}
           </div>

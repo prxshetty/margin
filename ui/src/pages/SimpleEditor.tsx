@@ -635,9 +635,12 @@ export default function SimpleEditor() {
           base = headBase
           source = 'head'
           label = isGitWorkspace ? 'Git HEAD' : 'Snapshot baseline'
-        } else if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent)) {
-          // No committed version either (new file): diff against empty, so a
-          // staged new file shows as all additions instead of an empty diff.
+        } else if (base === null) {
+          // No staged snapshot and no committed version (never-staged new
+          // file): diff against empty, so the file shows as all additions.
+          // A staged new file instead keeps its index base (even when it
+          // equals the document): rejecting there restores the staged text,
+          // never the synthetic empty base.
           base = ''
           source = null
           label = 'New file'
