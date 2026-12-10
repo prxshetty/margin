@@ -153,7 +153,8 @@ export default function SimpleEditor() {
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
   const [isUnstaging, setIsUnstaging] = useState(false)
-  const [diffState, setDiffState] = useState<{ baseContent: string; label: string } | null>(null)
+  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string } | null>(null)
+  const [diffMode, setDiffMode] = useState(false)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
   const charCount = content.length
@@ -531,17 +532,29 @@ export default function SimpleEditor() {
     }
   }, [currentFilePath, isGitWorkspace])
 
-  const handleOpenDiff = useCallback(async () => {
-    if (!currentFilePath) return
-    let base = diffBaseContent
-    let label = isGitWorkspace ? 'Staged / snapshot baseline' : 'Snapshot baseline'
+  const handleOpenDiff = useCallback(async (targetPath?: string) => {
+    // Read fresh state: after a file switch the closure still names the old
+    // file, but the store already holds the newly selected one.
+    const store = useEditorStore.getState()
+    const path = targetPath ?? store.currentFilePath
+    if (!path) return
+    const docContent = path === store.currentFilePath ? store.content : ''
+    const pending = store.aiPendingEdit && store.aiPendingEdit.filePath === path
+      ? store.aiPendingEdit.previousContent
+      : null
+    let base = pending ?? (path === store.currentFilePath ? store.diffBaseContent : null)
+    let label = pending
+      ? 'Before AI edit'
+      : isGitWorkspace
+        ? 'Staged baseline'
+        : 'Snapshot baseline'
 
     // After staging, the snapshot base equals the document. Compare with the
     // committed version instead so the user can still see what they changed.
-    if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(content)) {
+    if (!pending && (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent))) {
       try {
         const res = await fetch(
-          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(currentFilePath)}&source=head`,
+          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=head`,
           { signal: AbortSignal.timeout(8000) }
         )
         if (res.ok) {
@@ -558,19 +571,31 @@ export default function SimpleEditor() {
       toast.info('No baseline yet — stage or snapshot a version first.')
       return
     }
-    setDiffState({ baseContent: base, label })
-  }, [currentFilePath, diffBaseContent, content, isGitWorkspace])
+    setDiffState({ filePath: path, baseContent: base, label })
+  }, [isGitWorkspace])
+
+  const handleToggleDiffMode = useCallback(() => {
+    if (diffMode) {
+      setDiffMode(false)
+      setDiffState(null)
+    } else {
+      setDiffMode(true)
+      void handleOpenDiff()
+    }
+  }, [diffMode, handleOpenDiff])
 
   const openDiffInReview = useCallback(() => {
-    if (!currentFilePath || !diffState) return
-    const review = openReviewFor(currentFilePath, diffState.baseContent, content, 'manual')
+    if (!diffState) return
+    const store = useEditorStore.getState()
+    const docContent = diffState.filePath === store.currentFilePath ? store.content : content
+    const review = openReviewFor(diffState.filePath, diffState.baseContent, docContent, 'manual')
     if (review) {
+      // Hunk decisions render inside this same pane once a review exists.
       useReviewStore.getState().openReview(review)
-      setDiffState(null)
     } else {
       toast.info('No differences to review.')
     }
-  }, [currentFilePath, diffState, content])
+  }, [diffState, content])
 
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
@@ -582,33 +607,6 @@ export default function SimpleEditor() {
 
   const stageDisabled = !currentFilePath || !hasDiffChanges || isStaging || isDeleted || isAiBusy
   const unstageDisabled = !currentFilePath || !isStaged || isUnstaging || isAiBusy
-  const stageTitle = isDeleted
-    ? isGitWorkspace
-      ? 'Cannot stage a deleted file'
-      : 'Cannot snapshot a deleted file'
-    : isAiBusy
-    ? 'Accept or reject the AI changes first'
-    : !hasDiffChanges
-    ? isGitWorkspace
-      ? 'No changes to stage'
-      : 'No changes to snapshot'
-    : isGitWorkspace
-    ? 'Stage current changes'
-    : 'Snapshot current baseline'
-  const restoreTitle = isDeleted
-    ? isGitWorkspace
-      ? 'Restore deleted file from repository'
-      : 'Restore deleted file from snapshot baseline'
-    : isAiBusy
-    ? 'Accept or reject the AI changes first'
-    : !canRestore
-    ? 'No changes to restore'
-    : isGitWorkspace
-    ? isStaged && hasCommittedVersion
-      ? 'Restore committed baseline version (unstage & revert)'
-      : 'Restore staged/baseline version'
-    : 'Restore snapshot baseline'
-
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -672,14 +670,15 @@ export default function SimpleEditor() {
             setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
             onUnstage={handleUnstage}
-            onDiff={handleOpenDiff}
+            onToggleDiff={handleToggleDiffMode}
+            onOpenDiffForFile={(path) => { void handleOpenDiff(path) }}
+            onCloseDiffView={() => setDiffState(null)}
+            diffMode={diffMode}
             onRestore={handleOpenRestore}
             stageDisabled={stageDisabled}
             unstageDisabled={unstageDisabled}
             restoreDisabled={!canRestore}
             stageLabel={isGitWorkspace ? 'Stage' : 'Snapshot'}
-            stageTitle={stageTitle}
-            restoreTitle={restoreTitle}
             isStaging={isStaging}
             isUnstaging={isUnstaging}
             isRestoring={isRestoring}
@@ -770,7 +769,7 @@ export default function SimpleEditor() {
 
         {diffState && (
           <DiffView
-            filePath={currentFilePath ?? ''}
+            filePath={diffState.filePath}
             baseContent={diffState.baseContent}
             baseLabel={diffState.label}
             content={content}

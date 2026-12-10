@@ -1632,6 +1632,68 @@ body {
   .ht-tip { animation: none; }
 }
 
+/* Full-pane diff mode (writer-facing): prose, not line numbers. */
+.dv-prose {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+  font-family: var(--font-editor);
+  font-size: var(--editor-font-size, 1rem);
+  line-height: var(--editor-line-height, 1.75);
+  color: var(--text);
+}
+.dv-section { margin-bottom: 22px; }
+.dv-section:last-child { margin-bottom: 0; }
+.dv-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv-line.is-ctx { color: var(--text-secondary); }
+.dv-line.is-del {
+  color: var(--dr-del-ink);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--dr-del-ink) 55%, transparent);
+  background: var(--dr-del-bg);
+  border-radius: 3px;
+}
+.dv-line.is-add {
+  color: var(--text-heading);
+  background: var(--dr-add-bg);
+  border-radius: 3px;
+}
+.dv-empty { text-align: center; color: var(--text-muted); font-family: var(--font-ui); font-size: 12px; }
+.dv-actions {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin-top: 10px; font-family: var(--font-ui);
+}
+.dv-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border: 1px solid var(--border-subtle); border-radius: 7px;
+  background: var(--bg-elevated); color: var(--text-secondary);
+  font: 500 11px/1.4 var(--font-ui); cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.dv-btn:hover { background: var(--bg-hover); color: var(--text-heading); }
+.dv-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dv-btn-accept { color: var(--accent-green); border-color: color-mix(in srgb, var(--accent-green) 45%, var(--border-subtle)); }
+.dv-btn-accept:hover { color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 12%, var(--bg-elevated)); }
+.dv-btn-reject:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border-subtle)); }
+.dv-btn:focus-visible, .dv-edit-input:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
+.dv-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 999px;
+  background: var(--bg-hover); color: var(--text-secondary);
+  font: 500 10px/1.4 var(--font-ui);
+}
+.dv-edit { width: 100%; margin-top: 8px; }
+.dv-edit-input {
+  width: 100%; padding: 8px 10px; resize: vertical;
+  border: 1px solid var(--border-subtle); border-radius: 8px;
+  background: var(--bg-input); color: var(--text);
+  font: 400 13px/1.55 var(--font-editor);
+}
+.dv-edit-actions { display: flex; gap: 6px; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .dv-btn { transition: none; }
+}
+
 
 
 

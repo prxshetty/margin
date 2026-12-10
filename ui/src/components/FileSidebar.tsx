@@ -48,6 +48,16 @@ const TREE_GUIDE_OFFSET = 7
 const TREE_GUIDE_LINE = 'bg-[var(--text-muted)]/70'
 const TREE_HOVER_GAP = 4
 
+const CHANGED_STATUSES: ReadonlySet<string> = new Set([
+  'unstaged_modified',
+  'staged',
+  'staged_modified',
+  'staged_renamed',
+  'staged_renamed_modified',
+  'staged_deleted',
+  'unstaged_deleted',
+])
+
 function buildTree(files: FileEntry[]): TreeNode[] {
   const rootNodes: TreeNode[] = []
 
@@ -339,14 +349,15 @@ export function FileSidebar({
   onSaveCurrentFile,
   onStage,
   onUnstage,
-  onDiff,
+  onToggleDiff,
+  onOpenDiffForFile,
+  onCloseDiffView,
+  diffMode = false,
   onRestore,
   stageDisabled = true,
   unstageDisabled = true,
   restoreDisabled = true,
   stageLabel = 'Stage',
-  stageTitle,
-  restoreTitle,
   isStaging = false,
   isUnstaging = false,
   isRestoring = false,
@@ -358,14 +369,17 @@ export function FileSidebar({
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
-  onDiff?: () => void | Promise<void>
+  onToggleDiff?: () => void | Promise<void>
+  /** Called after a file is selected while diff mode is on. */
+  onOpenDiffForFile?: (path: string) => void
+  /** Called after a file is selected while diff mode is off (dismiss stale diff). */
+  onCloseDiffView?: () => void
+  diffMode?: boolean
   onRestore?: () => void | Promise<void>
   stageDisabled?: boolean
   unstageDisabled?: boolean
   restoreDisabled?: boolean
   stageLabel?: string
-  stageTitle?: string
-  restoreTitle?: string
   isStaging?: boolean
   isUnstaging?: boolean
   isRestoring?: boolean
@@ -483,9 +497,19 @@ export function FileSidebar({
     })
   }, [openedFiles])
 
+  // Diff mode narrows the tree to files that differ from their baseline.
+  const sidebarFiles = useMemo(() => {
+    if (!diffMode) return openedFiles
+    return openedFiles.filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? ''))
+  }, [diffMode, openedFiles, fileStatusMap])
+  const changedCount = useMemo(
+    () => openedFiles.filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? '')).length,
+    [openedFiles, fileStatusMap]
+  )
+
   const treeNodes = useMemo(() => {
-    return buildTree(openedFiles)
-  }, [openedFiles])
+    return buildTree(sidebarFiles)
+  }, [sidebarFiles])
 
   // Close dropdowns on click outside
   useEffect(() => {
@@ -638,6 +662,14 @@ export function FileSidebar({
       refreshWorkspaceStatus(true)
     }
   }, [updateFileContent, onSaveCurrentFile])
+
+  // In diff mode a click both opens the file and shows its diff; otherwise a
+  // normal selection dismisses any open diff view.
+  const handleSelectFile = useCallback(async (path: string) => {
+    await handleFileClick(path)
+    if (diffMode) onOpenDiffForFile?.(path)
+    else onCloseDiffView?.()
+  }, [handleFileClick, diffMode, onOpenDiffForFile, onCloseDiffView])
 
   const handleCreateFile = useCallback((folder: string) => {
     setCreateTargetFolder(folder)
@@ -983,7 +1015,7 @@ export function FileSidebar({
     }
   }, [removeFile, setContent, setCurrentFilePath])
 
-  const rootFiles = openedFiles.filter((f) => !f.path.includes('/'))
+  const rootFiles = sidebarFiles.filter((f) => !f.path.includes('/'))
   const currentStatus = currentFilePath ? fileStatusMap[currentFilePath] : undefined
   const isStaged = ['staged', 'staged_modified', 'staged_renamed', 'staged_renamed_modified', 'staged_deleted'].includes(currentStatus ?? '')
 
@@ -1186,6 +1218,13 @@ export function FileSidebar({
       {/* File list — always show section headers once a workspace is linked */}
       {!loading && workspaceDir && (
         <div className="flex flex-col gap-0">
+          {diffMode && (
+            <p className="px-1 pb-1.5 text-[10px] font-sans text-[var(--text-muted)] select-none animate-fade-in">
+              {changedCount === 0
+                ? 'No changed files'
+                : `${changedCount} changed file${changedCount === 1 ? '' : 's'} — pick one to see its diff`}
+            </p>
+          )}
           {rootFiles.length > 0 && (
             <div className="flex flex-col gap-0">
               {rootFiles.map((file) => (
@@ -1193,7 +1232,7 @@ export function FileSidebar({
                   key={file.path}
                   file={file}
                   depth={0}
-                  onSelect={handleFileClick}
+                  onSelect={handleSelectFile}
                   onRename={handleRenameFile}
                   onRowMenu={(e) => openRowMenu(e, { file: file.path })}
                   rename={inlineRenameProps}
@@ -1209,7 +1248,7 @@ export function FileSidebar({
               depth={0}
               expandedFolders={expandedFolders}
               toggleFolder={toggleFolder}
-              handleFileClick={handleFileClick}
+              handleFileClick={handleSelectFile}
               handleRenameFile={handleRenameFile}
               onRowMenu={openRowMenu}
               rename={inlineRenameProps}
@@ -1336,9 +1375,6 @@ export function FileSidebar({
               onClick={() => { void (isStaged ? onUnstage?.() : onStage?.()) }}
               disabled={isStaged ? unstageDisabled : stageDisabled}
               aria-label={isStaged ? 'Unstage' : stageLabel}
-              data-tip={isStaged
-                ? (isGitWorkspace ? 'Unstage this file — your edits stay' : 'Remove this snapshot baseline — your edits stay')
-                : (stageTitle || (isGitWorkspace ? 'Stage current changes' : 'Snapshot current baseline'))}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 (isStaged ? unstageDisabled : stageDisabled)
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
@@ -1354,10 +1390,14 @@ export function FileSidebar({
             </button>
             <button
               data-testid="diff-action"
-              onClick={() => { void onDiff?.() }}
-              aria-label="Show diff"
-              data-tip="Show changes in this file (diff view)"
-              className="flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer"
+              onClick={() => { void onToggleDiff?.() }}
+              aria-label="Toggle diff mode"
+              aria-pressed={diffMode}
+              className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] cursor-pointer ${
+                diffMode
+                  ? 'bg-[var(--accent-brown)]/12 text-[var(--accent-brown)] hover:bg-[var(--accent-brown)]/18'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)]'
+              }`}
             >
               <FileDiff className="w-3 h-3 shrink-0" strokeWidth={2} />
               <span>Diff</span>
@@ -1367,7 +1407,6 @@ export function FileSidebar({
               onClick={() => { void onRestore?.() }}
               disabled={restoreDisabled}
               aria-label="Restore"
-              data-tip={restoreTitle || 'Restore this file to a previous baseline'}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 restoreDisabled
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'

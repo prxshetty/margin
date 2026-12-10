@@ -10,7 +10,6 @@ import { applyHarnessResult } from '../lib/applyHarnessResult'
 import { beginAiRun, endAiRun, isOnRunFile } from '../lib/aiRunGuard'
 import { scheduleFileRefresh } from '../lib/refreshFiles'
 import { HarnessIcon } from './HarnessIcon'
-import { DiffReviewPanel } from './DiffReviewPanel'
 import { ImageDetailPopup, type ImageLogEntry } from './ImageDetailPopup'
 import type { FileEntry } from '../stores/editorStore'
 
@@ -1835,11 +1834,8 @@ export function SimpleAssist() {
         </div>
       </div>
 
-      {/* Hunk-level AI diff review: a toggleable card, mounted above history so
-          the chat and inline Accept/Reject widgets stay untouched. */}
-      <DiffReviewPanel />
-
-      {/* History area (scrollable) */}
+      {/* History area (scrollable). Hunk decisions live in the editor's diff
+          pane now, so this panel stays purely a chat. */}
       {hasHistory && (
         <>
           <div className="flex-1 overflow-y-auto flex flex-col gap-4 pr-1 pt-2 min-h-0 select-text">
