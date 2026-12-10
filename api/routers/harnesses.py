@@ -7,6 +7,7 @@ each CLI themselves. Auth failures surface as the CLI's own stderr during a run.
 
 import os
 import subprocess
+import time
 
 from fastapi import APIRouter
 
@@ -15,6 +16,14 @@ from api.services import harness_env
 from api.services.harness_registry import HARNESS_DESCRIPTORS
 
 router = APIRouter(prefix="/api/harnesses", tags=["harnesses"])
+
+# Listing models shells out to a CLI that can take several seconds (15s
+# timeout below), and the Settings picker reopens the list often. Keep a
+# successful result briefly; key by both harness id and resolved executable so
+# changing/overriding the binary cannot serve another CLI's model list.
+# Failures are not cached, so a transient CLI error can be retried at once.
+_MODELS_TTL_SECONDS = 60
+_models_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 
 
 def _detect_version(exe: str, version_args: list) -> str | None:
@@ -72,7 +81,7 @@ def _parse_models_output(text: str) -> list:
             "id": parts[0],
             "name": parts[1].strip() if len(parts) > 1 else parts[0],
         })
-    return models[:100]
+    return models
 
 
 @router.get("/{harness_id}/models")
@@ -90,6 +99,10 @@ def harness_models(harness_id: str):
     exe = _resolve_harness_exe(harness_id, desc, s.get("harnesses") or {})
     if not exe or not desc.get("models_args"):
         return {"models": [], "manual": True}
+    cache_key = (harness_id, exe)
+    cached = _models_cache.get(cache_key)
+    if cached and time.monotonic() - cached[0] < _MODELS_TTL_SECONDS:
+        return cached[1]
     try:
         r = subprocess.run(
             [exe, *desc["models_args"]],
@@ -99,6 +112,8 @@ def harness_models(harness_id: str):
         if r.returncode != 0:
             return {"models": [], "manual": True}
         models = _parse_models_output(r.stdout or "")
-        return {"models": models, "manual": len(models) == 0}
+        result = {"models": models, "manual": len(models) == 0}
+        _models_cache[cache_key] = (time.monotonic(), result)
+        return result
     except Exception:
         return {"models": [], "manual": True}
