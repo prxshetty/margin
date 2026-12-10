@@ -22,6 +22,18 @@ import { blockKind, normalizePlain, plainBlockText, splitParas, type BlockKind }
 
 export interface ReviewDecorationHandlers {
   onDecide: (hunkId: string, decision: 'accepted' | 'rejected') => Promise<void> | void
+  /** Fallback when no stored hunk matches the group yet (e.g. the paragraph
+   *  was just edited): resolve the hunk after refreshing from the live doc. */
+  onDecideGroup?: (groupKey: string, decision: 'accepted' | 'rejected') => Promise<void> | void
+}
+
+/** Find a hunk by normalized plain text of its current or base lines. */
+export function findHunkIdByGroupKey(review: ReviewState, groupKey: string): string | undefined {
+  const norm = normalizePlain(groupKey)
+  const plainOfLines = (lines: string[]) => normalizePlain(plainBlockText(lines.join('\n')))
+  return review.hunks.find((h) =>
+    plainOfLines(h.currentLines) === norm || plainOfLines(h.baseLines) === norm
+  )?.id
 }
 
 interface CurrentBlock {
@@ -147,7 +159,7 @@ function ghostElement(para: BaselinePara, removedRanges: CharRange[]): HTMLEleme
 const SVG_CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M20 6 9 17l-5-5"></path></svg>'
 const SVG_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-3 h-3"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>'
 
-function actionElement(hunkIds: string[], handlers: ReviewDecorationHandlers): HTMLElement {
+function actionElement(hunkIds: string[], groupKeys: string[], handlers: ReviewDecorationHandlers): HTMLElement {
   const root = document.createElement('div')
   root.className = 'dv-actions review-actions'
   root.setAttribute('contenteditable', 'false')
@@ -157,12 +169,17 @@ function actionElement(hunkIds: string[], handlers: ReviewDecorationHandlers): H
     for (const hunkId of hunkIds) {
       await handlers.onDecide(hunkId, decision)
     }
+    if (handlers.onDecideGroup) {
+      for (const groupKey of groupKeys) {
+        await handlers.onDecideGroup(groupKey, decision)
+      }
+    }
   }
 
   const accept = document.createElement('button')
   accept.type = 'button'
   accept.className = 'dv-btn dv-btn-accept'
-  accept.setAttribute('aria-label', `Accept changes (${hunkIds.join(', ')})`)
+  accept.setAttribute('aria-label', hunkIds.length > 0 ? `Accept changes (${hunkIds.join(', ')})` : 'Accept changes')
   accept.title = 'Accept changes'
   accept.innerHTML = SVG_CHECK
   accept.addEventListener('mousedown', (e) => e.preventDefault())
@@ -175,7 +192,7 @@ function actionElement(hunkIds: string[], handlers: ReviewDecorationHandlers): H
   const reject = document.createElement('button')
   reject.type = 'button'
   reject.className = 'dv-btn dv-btn-reject'
-  reject.setAttribute('aria-label', `Reject changes (${hunkIds.join(', ')})`)
+  reject.setAttribute('aria-label', hunkIds.length > 0 ? `Reject changes (${hunkIds.join(', ')})` : 'Reject changes')
   reject.title = 'Reject changes'
   reject.innerHTML = SVG_X
   reject.addEventListener('mousedown', (e) => e.preventDefault())
@@ -260,14 +277,23 @@ export function buildReviewDecorations(
   // Several hunks can land on the same paragraph (e.g. a heading deletion
   // attaching to the following block). Merge their actions into ONE widget
   // per host position so decisions never render as duplicate pairs.
-  const actionsByHost = new Map<string, { pos: number; inline: boolean; hunkIds: string[] }>()
+  const actionsByHost = new Map<string, { pos: number; inline: boolean; hunkIds: string[]; groupKeys: string[] }>()
   const queueAction = (pos: number, inline: boolean, hunkId: string) => {
     const key = `${pos}:${inline ? 'i' : 'b'}`
     const entry = actionsByHost.get(key)
     if (entry) {
       if (!entry.hunkIds.includes(hunkId)) entry.hunkIds.push(hunkId)
     } else {
-      actionsByHost.set(key, { pos, inline, hunkIds: [hunkId] })
+      actionsByHost.set(key, { pos, inline, hunkIds: [hunkId], groupKeys: [] })
+    }
+  }
+  const queueGroupAction = (pos: number, inline: boolean, groupKey: string) => {
+    const key = `${pos}:${inline ? 'i' : 'b'}`
+    const entry = actionsByHost.get(key)
+    if (entry) {
+      if (!entry.groupKeys.includes(groupKey)) entry.groupKeys.push(groupKey)
+    } else {
+      actionsByHost.set(key, { pos, inline, hunkIds: [], groupKeys: [groupKey] })
     }
   }
 
@@ -286,6 +312,10 @@ export function buildReviewDecorations(
       }
     }
 
+    let groupDecorated = false
+    const textEndOf = (cb: CurrentBlock) =>
+      cb.charPos.length > 0 ? cb.charPos[cb.charPos.length - 1] + 1 : cb.pos + 1
+
     const pairCount = Math.min(groupBase.length, groupCur.length)
     for (let k = 0; k < pairCount; k++) {
       const bp = groupBase[k]
@@ -298,8 +328,13 @@ export function buildReviewDecorations(
         groupHunkIds.push(hunk.id)
       }
       const wd = wordDiff(bp.plain, cb.text)
+      groupDecorated = true
       pushGhost(bp, cb.pos, wd.removed)
       addWordMarks(cb, wd)
+      // Per-block action: matched hunks decide directly; unmatched blocks
+      // (just-edited paragraphs) resolve their hunk at click time.
+      if (hunk) queueAction(textEndOf(cb), true, hunk.id)
+      else queueGroupAction(textEndOf(cb), true, normalizePlain(cb.text))
     }
 
     // Extra current blocks (pure insertions): word marks only.
@@ -311,7 +346,10 @@ export function buildReviewDecorations(
         if (!isPending(hunk.id)) continue
         groupHunkIds.push(hunk.id)
       }
+      groupDecorated = true
       addWordMarks(cb, wordDiff('', cb.text))
+      if (hunk) queueAction(textEndOf(cb), true, hunk.id)
+      else queueGroupAction(textEndOf(cb), true, normalizePlain(cb.text))
     }
 
     // Extra baseline paragraphs (pure deletions): ghosts at the group end.
@@ -325,10 +363,22 @@ export function buildReviewDecorations(
         if (!isPending(hunk.id)) continue
         groupHunkIds.push(hunk.id)
       }
+      groupDecorated = true
       pushGhost(groupBase[k], anchorPos, [])
     }
 
-    // Queue one merged inline action widget per host position.
+    // Queue one merged inline action widget per host position. Groups whose
+    // hunks could not be matched (typically: the paragraph was just edited,
+    // so its text no longer matches any stored hunk) still get a widget,
+    // resolved against the refreshed hunks at click time.
+    if (groupDecorated && groupHunkIds.length === 0) {
+      const groupKey = groupCur.length > 0
+        ? normalizePlain(groupCur[0].text)
+        : normalizePlain(groupBase[0]?.plain ?? '')
+      if (groupKey) {
+        groupHunkIds.push(`group:${groupKey}`)
+      }
+    }
     if (groupHunkIds.length > 0) {
       const lastCur = groupCur[groupCur.length - 1]
       const prevBlock = currentBlocks[prefix + op.j1 - 1]
@@ -337,16 +387,22 @@ export function buildReviewDecorations(
         const textEnd = host.charPos.length > 0
           ? host.charPos[host.charPos.length - 1] + 1
           : host.pos + 1
-        for (const hunkId of groupHunkIds) queueAction(textEnd, true, hunkId)
+        for (const hunkId of groupHunkIds) {
+          if (hunkId.startsWith('group:')) queueGroupAction(textEnd, true, hunkId.slice('group:'.length))
+          else queueAction(textEnd, true, hunkId)
+        }
       } else {
-        for (const hunkId of groupHunkIds) queueAction(anchorPos, false, hunkId)
+        for (const hunkId of groupHunkIds) {
+          if (hunkId.startsWith('group:')) queueGroupAction(anchorPos, false, hunkId.slice('group:'.length))
+          else queueAction(anchorPos, false, hunkId)
+        }
       }
     }
   }
 
   for (const entry of actionsByHost.values()) {
     decorations.push(
-      Decoration.widget(entry.pos, actionElement(entry.hunkIds, handlers), {
+      Decoration.widget(entry.pos, actionElement(entry.hunkIds, entry.groupKeys, handlers), {
         side: entry.inline ? 1 : -1,
         inline: entry.inline,
         ignoreSelection: true,

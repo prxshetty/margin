@@ -184,6 +184,27 @@ def commit_file(req: CommitFileRequest):
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 
+@router.post("/stage-all")
+def stage_workspace():
+    """Stage every change in the workspace (git add -A; no message involved)."""
+    try:
+        res = storage.stage_workspace()
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to stage changes."))
+        return res
+    except HTTPException:
+        raise
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to stage workspace")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
 @router.post("/commit-all")
 def commit_workspace(req: CommitWorkspaceRequest):
     """Commit every change in the workspace."""

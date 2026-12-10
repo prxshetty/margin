@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { DecorationSet } from '@tiptap/pm/view'
 import type { ReviewState } from '../../lib/diffReview'
 import { applyHunkDecision, refreshReviewHunks } from '../../lib/applyHarnessResult'
-import { buildReviewDecorations } from '../../lib/reviewDecorations'
+import { buildReviewDecorations, findHunkIdByGroupKey } from '../../lib/reviewDecorations'
 import { useEditorStore } from '../../stores/editorStore'
 import { useReviewStore } from '../../stores/reviewStore'
 import { toast } from '../../stores/toastStore'
@@ -39,6 +39,22 @@ async function handleDecide(hunkId: string, decision: 'accepted' | 'rejected'): 
   }
 }
 
+/** Fallback for groups whose hunk only exists after re-diffing the live doc
+ *  (e.g. a paragraph edited mid-review): refresh, resolve by content, decide. */
+async function handleDecideGroup(groupKey: string, decision: 'accepted' | 'rejected'): Promise<void> {
+  const review = activeReview()
+  const editor = useEditorStore.getState().editor
+  if (!review || !editor || editor.isDestroyed) return
+  const storage = editor.storage as unknown as MarkdownStorageLike
+  const markdown = storage.markdown ? storage.markdown.getMarkdown() : useEditorStore.getState().content
+  refreshReviewHunks(review.key, review.baseContent, markdown)
+  const fresh = useReviewStore.getState().reviews[review.key]
+  if (!fresh) return
+  const hunkId = findHunkIdByGroupKey(fresh, groupKey)
+  if (!hunkId) return
+  await handleDecide(hunkId, decision)
+}
+
 /**
  * Track-changes presentation layer over the live editor. Decorations are
  * mapped through every transaction (never lagging behind typing) and fully
@@ -64,7 +80,7 @@ export const ReviewHighlightExtension = Extension.create({
             }
             const review = activeReview()
             if (!review) return DecorationSet.empty
-            return buildReviewDecorations(tr.doc, review, { onDecide: handleDecide })
+            return buildReviewDecorations(tr.doc, review, { onDecide: handleDecide, onDecideGroup: handleDecideGroup })
           },
         },
         props: {

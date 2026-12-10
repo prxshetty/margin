@@ -1657,6 +1657,12 @@ class FileStorageService:
             raise ValueError("Commit requires a Git workspace")
         return git_service.commit_git_workspace(self.workspace_dir.resolve(), message)
 
+    def stage_workspace(self) -> Dict[str, Any]:
+        """Stage every change in a git workspace (git add -A)."""
+        if not self.is_git_repo():
+            raise ValueError("Stage all requires a Git workspace")
+        return git_service.stage_git_workspace(self.workspace_dir.resolve())
+
     def unstage_file(self, path: str) -> Dict[str, Any]:
         """Unstage a document without changing its working-tree content."""
         full_path = self._safe_resolve(path)

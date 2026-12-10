@@ -615,6 +615,22 @@ def commit_git_file(workspace_root: Path, rel_path: str, message: str) -> Dict[s
     return {"success": True, "is_git": True, "path": rel_path, "commit": commit_hash}
 
 
+def stage_git_workspace(workspace_root: Path) -> Dict[str, Any]:
+    """Stage every change in the workspace (git add -A; staging has no message)."""
+    res_add = subprocess.run(
+        ["git", "add", "-A"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_add.returncode != 0:
+        raise RuntimeError(f"Git add failed: {res_add.stderr or res_add.stdout}")
+    return {"success": True, "is_git": True, "path": None}
+
+
 def commit_git_workspace(workspace_root: Path, message: str) -> Dict[str, Any]:
     """Commit every change in the workspace (git add -A, then commit)."""
     msg = message.strip()

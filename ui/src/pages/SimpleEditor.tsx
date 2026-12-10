@@ -694,6 +694,31 @@ export default function SimpleEditor() {
   const activeReview = activeReviewRaw && activeReviewRaw.filePath === currentFilePath ? activeReviewRaw : null
   const reviewCounts = diffMode && activeReview ? countReview(activeReview.hunks, activeReview.decisions) : null
 
+  const handleStageAll = useCallback(async () => {
+    if (!currentFilePath || refuseWhileAiBusy()) return
+    const saveOk = await handleSave()
+    if (saveOk === false) {
+      toast.error('Could not save the file — stage all cancelled.')
+      return
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/workspace/stage-all`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to stage all changes: ${err?.detail || res.statusText}`)
+        return
+      }
+      toast.success('Staged all changes')
+      await refreshDiffBase(currentFilePath)
+      refreshWorkspaceStatus(true)
+    } catch (err) {
+      toast.error(`Network error while staging all: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    }
+  }, [currentFilePath, handleSave])
+
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
     if (isDirty) {
@@ -767,6 +792,7 @@ export default function SimpleEditor() {
             setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
             onUnstage={handleUnstage}
+            onStageAll={handleStageAll}
             onToggleDiff={handleToggleDiffMode}
             onOpenDiffForFile={(path) => { void handleOpenDiff(path) }}
             onCloseDiffView={() => setDiffState(null)}

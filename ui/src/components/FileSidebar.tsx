@@ -358,6 +358,7 @@ export function FileSidebar({
   setAiPanelOpen,
   onStage,
   onUnstage,
+  onStageAll,
   onToggleDiff,
   onOpenDiffForFile,
   onCloseDiffView,
@@ -380,6 +381,7 @@ export function FileSidebar({
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
   onUnstage?: () => void | Promise<void>
+  onStageAll?: () => void | Promise<void>
   onToggleDiff?: () => void | Promise<void>
   /** Called after a file is selected while diff mode is on. */
   onOpenDiffForFile?: (path: string) => void
@@ -420,6 +422,7 @@ export function FileSidebar({
 
   const [showCreateMenu, setShowCreateMenu] = useState(false)
   const [showDiffMenu, setShowDiffMenu] = useState(false)
+  const [showStageMenu, setShowStageMenu] = useState(false)
   const createMenuRef = useRef<HTMLDivElement>(null)
 
   const [showSwitcher, setShowSwitcher] = useState(false)
@@ -1595,6 +1598,36 @@ export function FileSidebar({
               )}
               <span>{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
             </button>
+            {isGitWorkspace && onStageAll && (
+              <div className="relative flex items-center shrink-0 -ml-1">
+                <button
+                  data-testid="stage-menu-toggle"
+                  onClick={() => setShowStageMenu((open) => !open)}
+                  aria-label="Stage options"
+                  aria-expanded={showStageMenu}
+                  data-tip="Stage options"
+                  className="flex items-center justify-center w-4 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+                >
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showStageMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+                </button>
+                {showStageMenu && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setShowStageMenu(false)} />
+                    <div className="absolute left-0 bottom-full mb-1.5 z-50 w-44 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                      <button
+                        onClick={() => {
+                          setShowStageMenu(false)
+                          void onStageAll()
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                      >
+                        <span className="flex-1 min-w-0 font-sans font-medium truncate">Stage all changes</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <button
               data-testid="restore-action"
               onClick={() => { void onRestore?.() }}
@@ -1800,16 +1833,13 @@ function FolderRow({
       <TreeGuides depth={depth} guides={guides} isLast={isLast} />
       <div
         style={{ marginLeft: `${hoverInset}px`, paddingLeft: `${hoverPadding}px` }}
-        className={`flex items-center gap-1 pr-2.5 py-2 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer ${isExpanded
-          ? 'text-[var(--text)] hover:bg-[var(--border-sidebar)]/30'
-          : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/30 hover:text-[var(--text)]'
-          }`}
+        className="flex items-center gap-1 pr-2.5 py-2 rounded-[6px] text-xs text-[var(--text)] hover:bg-[var(--border-sidebar)]/30 transition-colors duration-150 cursor-pointer"
       >
         <div className="flex items-center gap-1.5 flex-1 min-w-0 text-left">
           <span className="relative w-4 h-4 shrink-0 flex items-center justify-center" aria-hidden="true">
             {isExpanded
               ? <FolderOpenIcon className="absolute w-4 h-4 text-[var(--text-secondary)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />
-              : <FolderClosedIcon className="absolute w-4 h-4 text-[var(--text-secondary)]/60 transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />}
+              : <FolderClosedIcon className="absolute w-4 h-4 text-[var(--text-secondary)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />}
             {hasChildren && (
               <ChevronDown className={`absolute w-3.5 h-3.5 text-[var(--text-secondary)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${isExpanded ? '' : '-rotate-90'}`} strokeWidth={2} />
             )}

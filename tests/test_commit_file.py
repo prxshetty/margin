@@ -85,6 +85,29 @@ def test_commit_all_with_no_changes_is_a_clean_400(git_workspace):
     assert res.status_code == 400
 
 
+def test_stage_all_stages_every_file(git_workspace):
+    (git_workspace / "a.md").write_text("alpha\n", encoding="utf-8")
+    (git_workspace / "b.md").write_text("beta\n", encoding="utf-8")
+
+    res = client.post("/api/workspace/stage-all")
+
+    assert res.status_code == 200, res.text
+    assert res.json() == {"success": True, "is_git": True, "path": None}
+    staged = _git(git_workspace, "diff", "--cached", "--name-only").stdout.split()
+    assert sorted(staged) == ["a.md", "b.md"]
+
+
+def test_stage_all_rejects_non_git_workspace(tmp_path, monkeypatch):
+    ws = tmp_path / "plain"
+    ws.mkdir()
+    (ws / "a.md").write_text("alpha\n", encoding="utf-8")
+    monkeypatch.setattr(storage, "workspace_dir", ws)
+
+    res = client.post("/api/workspace/stage-all")
+    assert res.status_code == 400
+    assert "Git workspace" in res.json()["detail"]
+
+
 def test_commit_requires_message(git_workspace):
     (git_workspace / "chapter.md").write_text("text\n", encoding="utf-8")
     res = client.post(
