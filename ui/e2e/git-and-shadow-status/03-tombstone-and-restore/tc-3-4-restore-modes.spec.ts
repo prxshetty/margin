@@ -6,6 +6,7 @@ import {
   typeInEditor,
   saveActiveDocument,
   clickStageOrSnapshot,
+  renameInline,
   pace,
 } from '../helpers'
 
@@ -38,7 +39,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await expect(row.locator('span[title="Staged and unstaged changes"]')).toBeVisible()
 
     // 4. Open restore modal
-    const restoreBtn = page.locator('button[title*="Restore"]').first()
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await expect(restoreBtn).toBeEnabled()
     await restoreBtn.click()
     await pace(page, 500)
@@ -132,17 +133,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await pace(page, 500)
 
     // Now rename general.md -> base-theme.md (staged rename with pre-rename modifications)
-    await row.hover()
-    const renamePencil = row.locator('button[title*="Rename"]').first()
-    await expect(renamePencil).toBeVisible()
-    await renamePencil.click()
-    const renameInput = page.locator('input[placeholder*="chapter-1.md"]').first()
-    await expect(renameInput).toBeVisible()
-    await expect(renameInput).toHaveValue('general.md')
-    await renameInput.fill('base-theme.md')
-    await expect(renameInput).toHaveValue('base-theme.md')
-    await page.locator('button[type="submit"]').filter({ hasText: /Rename/i }).first().click()
-    await pace(page, 1500)
+    await renameInline(page, row, 'base-theme.md')
 
     const renamedRow = page.locator('.group').filter({ hasText: 'base-theme.md' }).first()
     await expect(renamedRow).toBeVisible()
@@ -188,7 +179,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
 
     // Rename is still in place (base-theme.md)
     await expect(renamedRow).toBeVisible()
-    await expect(renamedRow.locator('span[title="Renamed in Git"]')).toBeVisible()
+    await expect(renamedRow.locator('span[title="Rename detected"]')).toBeVisible()
     await expect(renamedRow.locator('span[title="Unstaged changes"]')).toHaveCount(0)
     await expect(renamedRow.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
 
@@ -222,7 +213,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     // File is unstaged (has M badge, no S or R badge)
     await expect(restoredGeneral.locator('span[title="Unstaged changes"]')).toBeVisible()
     await expect(restoredGeneral.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(restoredGeneral.locator('span[title="Renamed in Git"]')).toHaveCount(0)
+    await expect(restoredGeneral.locator('span[title="Rename detected"]')).toHaveCount(0)
 
     // 8c. Finally, committed restore returns general.md to repository clean baseline
     await restoreBtn.click()

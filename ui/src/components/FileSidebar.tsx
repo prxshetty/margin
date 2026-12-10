@@ -253,6 +253,7 @@ type InlineRenameProps = {
 function InlineRenameInput({ rename, label }: { rename: InlineRenameProps; label: string }) {
   return (
     <input
+      data-testid="inline-rename-input"
       autoFocus
       value={rename.value}
       disabled={rename.isRenaming}
@@ -1339,6 +1340,7 @@ export function FileSidebar({
         </div>
         <div className="flex items-center gap-1.5 px-1 pt-1.5">
           <button
+            data-testid="stage-action"
             onClick={() => { void onStage?.() }}
             disabled={stageDisabled}
             aria-label={stageLabel}
@@ -1353,6 +1355,7 @@ export function FileSidebar({
             {settings?.show_file_action_labels && <span>{isStaging ? 'Staging…' : stageLabel}</span>}
           </button>
           <button
+            data-testid="restore-action"
             onClick={() => { void onRestore?.() }}
             disabled={restoreDisabled}
             aria-label="Restore"
@@ -1407,6 +1410,7 @@ function FolderRow({
   hasChildren = false,
   hasModifiedChildren,
   onToggle,
+  onRename,
   onRowMenu,
   rename,
   guides = [],
@@ -1419,6 +1423,7 @@ function FolderRow({
   hasChildren?: boolean
   hasModifiedChildren?: boolean
   onToggle: () => void
+  onRename?: (path: string) => void
   onRowMenu: (e: React.MouseEvent) => void
   rename: InlineRenameProps
   guides?: boolean[]
@@ -1464,7 +1469,17 @@ function FolderRow({
           {isRenamingThis ? (
             <InlineRenameInput rename={rename} label={`Rename folder ${name}`} />
           ) : (
-            <span className="truncate font-sans font-medium">{name}</span>
+            <span
+              className="truncate font-sans font-medium"
+              title="Double-click to rename"
+              onDoubleClick={(e) => {
+                if (!onRename) return
+                e.stopPropagation()
+                onRename(path)
+              }}
+            >
+              {name}
+            </span>
           )}
           {!isExpanded && hasModifiedChildren && (
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brown)] shrink-0 ml-1" title="Contains modified files" />
@@ -1551,6 +1566,7 @@ function TreeNodeComponent({
         hasChildren={node.children.length > 0}
         hasModifiedChildren={hasModifiedChildren}
         onToggle={() => toggleFolder(node.path)}
+        onRename={handleRenameFile}
         onRowMenu={(e) => onRowMenu(e, { folder: node.path })}
         rename={rename}
         guides={guides}

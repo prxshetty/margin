@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* App chrome uses SUSE; paths/status/meta use JetBrains Mono. The editor's
-   own faces (--font-editor / --font-editor-heading) are deliberately not
-   mapped here so manuscript text keeps its chosen serif. */
+   own faces (--font-editor / --font-editor-heading) keep their original stack
+   so manuscript typography is unaffected by the chrome font change. */
 @theme inline {
   --font-sans: var(--font-ui);
   --font-mono: var(--font-code);
@@ -65,7 +65,7 @@
   --ai-diff-border: rgba(52, 101, 56, 0.35);
 
   --font-ui: 'SUSE', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-editor: var(--font-ui);
+  --font-editor: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-editor-heading: var(--font-editor);
   --font-code: 'JetBrains Mono', ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
   --editor-font-size: 0.9375rem;

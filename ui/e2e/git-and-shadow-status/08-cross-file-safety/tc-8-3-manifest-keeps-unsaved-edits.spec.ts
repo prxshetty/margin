@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, pace } from '../helpers'
+import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, renameInline, pace } from '../helpers'
 import { editorText } from './crossFileHelpers'
 
 // Regression: renaming a file rewrites its folder manifest on disk, and the app
@@ -21,12 +21,7 @@ test.describe('Group 8: Cross-file safety - TC-8.3 Manifest reload', () => {
 
     // Rename chapter-1.md: the backend rewrites CHAPTERS.md and the app syncs it.
     const row = page.locator('.group').filter({ hasText: 'chapter-1.md' }).first()
-    await row.hover()
-    await row.locator('button[title*="Rename"]').first().click()
-    const input = page.locator('input[placeholder*="chapter-1.md"]').first()
-    await expect(input).toBeVisible()
-    await input.fill('opening.md')
-    await page.locator('button[type="submit"]').filter({ hasText: /Rename/i }).first().click()
+    await renameInline(page, row, 'opening.md')
     await expect(page.locator('.group').filter({ hasText: 'opening.md' }).first()).toBeVisible({ timeout: 10000 })
     await pace(page, 800)
 

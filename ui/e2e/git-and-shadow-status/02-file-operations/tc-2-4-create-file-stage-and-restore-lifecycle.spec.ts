@@ -31,10 +31,10 @@ test.describe('Group 2: File Operations - TC-2.4 New File Stage/Snapshot and Res
     await page.getByRole('button', { name: /create file/i }).click()
     await pace(page, 1000)
 
-    // Verify file is opened and bottom toolbar is present
-    await expect(page.locator('.editor-bottom-bar')).toBeVisible({ timeout: 10000 })
-    const stageBtn = page.locator('.editor-bottom-bar button').first()
-    const restoreBtn = page.locator('button[title*="Restore" i]').first()
+    // Verify file is opened and the sidebar Current file footer is present
+    await expect(page.locator('[data-testid="stage-action"]')).toBeVisible({ timeout: 10000 })
+    const stageBtn = page.locator('[data-testid="stage-action"]')
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
 
     // Step 1: Both Stage and Restore should be disabled for a new empty file
     await expect(stageBtn).toBeDisabled()
@@ -105,10 +105,10 @@ test.describe('Group 2: File Operations - TC-2.4 New File Stage/Snapshot and Res
     await page.getByRole('button', { name: /create file/i }).click()
     await pace(page, 1000)
 
-    // Verify file is opened and bottom toolbar is present
-    await expect(page.locator('.editor-bottom-bar')).toBeVisible({ timeout: 10000 })
-    const snapshotBtn = page.locator('.editor-bottom-bar button').first()
-    const restoreBtn = page.locator('button[title*="Restore" i]').first()
+    // Verify file is opened and the sidebar Current file footer is present
+    await expect(page.locator('[data-testid="stage-action"]')).toBeVisible({ timeout: 10000 })
+    const snapshotBtn = page.locator('[data-testid="stage-action"]')
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
 
     // Step 1: Both Snapshot and Restore should be disabled for a new empty file
     await expect(snapshotBtn).toBeDisabled()

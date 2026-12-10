@@ -52,7 +52,7 @@ test.describe('Group 7: PR #14 Review Regressions', () => {
     await pace(page, 800)
 
     // 1. Create a new uncommitted (untracked) file chapters/notes.md via sidebar '+'
-    const chaptersHeader = page.locator('.group').filter({ hasText: /^chapters\//i }).first()
+    const chaptersHeader = page.locator('.group').filter({ hasText: /^chapters/i }).first()
     await chaptersHeader.hover()
     const addFileBtn = chaptersHeader.locator('button[title*="New file"]').first()
     await expect(addFileBtn).toBeVisible()
@@ -67,13 +67,9 @@ test.describe('Group 7: PR #14 Review Regressions', () => {
     const notesRow = page.locator('.group').filter({ hasText: 'notes.md' }).first()
     await expect(notesRow).toBeVisible()
 
-    // 2. Rename untracked chapters/notes.md -> ideas.md via RenameModal
-    await notesRow.hover()
-    const renameBtn = notesRow.locator('button[title*="Rename"]').first()
-    await expect(renameBtn).toBeVisible()
-    await renameBtn.click()
-
-    const renameInput = page.locator('input[placeholder*="chapter-1.md"]').first()
+    // 2. Rename untracked chapters/notes.md -> ideas.md via inline rename
+    await notesRow.locator('span.truncate').first().dblclick()
+    const renameInput = page.locator('[data-testid="inline-rename-input"]')
     await expect(renameInput).toBeVisible()
     await renameInput.fill('ideas.md')
 
@@ -81,8 +77,7 @@ test.describe('Group 7: PR #14 Review Regressions', () => {
       (res) => res.url().includes('/api/workspace/files/') && res.request().method() === 'PATCH',
       { timeout: 10000 }
     )
-    const submitBtn = page.locator('button[type="submit"]').filter({ hasText: /Rename/i }).first()
-    await submitBtn.click()
+    await renameInput.press('Enter')
 
     const renameRes = await renameResponsePromise
     expect(renameRes.status()).toBe(200)
@@ -126,18 +121,17 @@ test.describe('Group 7: PR #14 Review Regressions', () => {
       'utf-8'
     )
 
-    // Rename chapter-1.md -> chapter-one.md via API/UI
+    // Rename chapter-1.md -> chapter-one.md via inline rename
     const targetRow = page.locator('.group').filter({ hasText: 'chapter-1.md' }).first()
-    await targetRow.hover()
-    await targetRow.locator('button[title*="Rename"]').first().click()
-    const input = page.locator('input[placeholder*="chapter-1.md"]').first()
+    await targetRow.locator('span.truncate').first().dblclick()
+    const input = page.locator('[data-testid="inline-rename-input"]')
     await input.fill('chapter-one.md')
-    await page.locator('button[type="submit"]').filter({ hasText: /Rename/i }).first().click()
+    await input.press('Enter')
     await pace(page, 1000)
 
     // Select chapter-one.md and restore using staged_and_unstage
     await selectFileInSidebar(page, 'chapter-one.md')
-    const restoreBtn = page.locator('button[title*="Restore"]').first()
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await restoreBtn.click()
     await pace(page, 500)
 
