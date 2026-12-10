@@ -25,11 +25,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         aria-label={filesOpen ? 'Hide files panel' : 'Show files panel'}
         aria-pressed={filesOpen}
         data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
-        className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-          filesOpen
-            ? 'text-[var(--text-heading)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-          }`}
+        className="flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <PanelLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
       </button>
@@ -44,11 +40,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         aria-label={filesOpen ? 'Hide files panel' : 'Show files panel'}
         aria-pressed={filesOpen}
         data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
-        className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-          filesOpen
-            ? 'text-[var(--text-heading)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-          }`}
+        className="flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <PanelLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
       </button>
@@ -57,11 +49,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         aria-label="Panels menu"
         aria-expanded={menuOpen}
         data-tip="Panels"
-        className={`flex items-center justify-center w-4 h-7 shrink-0 -ml-1 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-          menuOpen
-            ? 'text-[var(--text-heading)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-          }`}
+        className="flex items-center justify-center w-4 h-7 shrink-0 -ml-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`} strokeWidth={2} />
       </button>

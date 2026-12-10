@@ -1829,7 +1829,7 @@ export function SimpleAssist() {
             className="flex items-center justify-center w-7 h-7 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[6px] transition-all cursor-pointer active:scale-[0.95]"
             title="Settings"
           >
-            <Settings size={14} />
+            <Settings size={14} strokeWidth={1.5} />
           </button>
         </div>
       </div>
