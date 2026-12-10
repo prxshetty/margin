@@ -1507,7 +1507,7 @@ class FileStorageService:
         """Check if the current workspace directory is inside a git work tree."""
         return git_service.is_git_repo(self.workspace_dir)
 
-    def get_diff_base(self, path: str) -> Dict[str, Any]:
+    def get_diff_base(self, path: str, source: str = "index") -> Dict[str, Any]:
         """Resolve the diff base content for a document."""
         full_path = self._safe_resolve(path)
         if full_path.suffix.lower() != ".md":
@@ -1517,7 +1517,7 @@ class FileStorageService:
         is_git = self.is_git_repo()
 
         if is_git:
-            return git_service.get_git_diff_base(workspace_root, rel_path)
+            return git_service.get_git_diff_base(workspace_root, rel_path, source=source)
         else:
             # Non-git workspace: shadow file copy in .margin-shadow/
             shadow_path = workspace_root / ".margin-shadow" / Path(rel_path)
@@ -1634,6 +1634,25 @@ class FileStorageService:
             shadow_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text_lf(shadow_path, content or "")
             return {"success": True, "is_git": False, "base_content": content, "has_committed_version": True}
+
+    def unstage_file(self, path: str) -> Dict[str, Any]:
+        """Unstage a document without changing its working-tree content."""
+        full_path = self._safe_resolve(path)
+        if full_path.suffix.lower() != ".md":
+            raise ValueError("Only markdown files can be unstaged via this endpoint")
+        workspace_root = self.workspace_dir.resolve()
+        rel_path = _posix_rel(full_path, workspace_root)
+
+        if self.is_git_repo():
+            git_service._unstage_git_path(workspace_root, rel_path)
+            return {"success": True, "is_git": True, "path": rel_path}
+
+        # Non-git workspace: drop the shadow baseline. The working document is
+        # left exactly as it was; it simply no longer has a staged snapshot.
+        shadow_path = workspace_root / ".margin-shadow" / Path(rel_path)
+        if shadow_path.exists():
+            shadow_path.unlink()
+        return {"success": True, "is_git": False, "path": rel_path}
 
     def get_restore_info(self, path: str) -> Dict[str, Any]:
         """Get restore capabilities, options validity, and git rename context for a file."""

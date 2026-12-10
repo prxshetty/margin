@@ -104,9 +104,9 @@ def get_workspace_status():
 
 
 @router.get("/diff-base")
-def get_diff_base(path: str):
+def get_diff_base(path: str, source: str = "index"):
     try:
-        return storage.get_diff_base(path)
+        return storage.get_diff_base(path, source=source)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found.")
     except PermissionError:
@@ -150,6 +150,27 @@ def restore_diff_base(req: RestoreDiffBaseRequest):
     except Exception:
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
+
+
+@router.post("/unstage")
+def unstage_file(req: StageFileRequest):
+    """Unstage one path while preserving the working copy."""
+    try:
+        res = storage.unstage_file(req.path)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to unstage file."))
+        return res
+    except HTTPException:
+        raise
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File not found.")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to unstage file")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 
 @router.post("/stage")

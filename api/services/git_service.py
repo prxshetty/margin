@@ -634,12 +634,18 @@ def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
     return True
 
 
-def get_git_diff_base(workspace_root: Path, rel_path: str) -> Dict[str, Any]:
-    """Resolve diff base content for a document from Git index or HEAD."""
+def get_git_diff_base(workspace_root: Path, rel_path: str, source: str = "index") -> Dict[str, Any]:
+    """Resolve diff base content for a document from Git index or HEAD.
+
+    `source="head"` skips the index so a staged file can still be compared
+    with its committed baseline.
+    """
     check_head_path = get_git_rename_source(workspace_root, rel_path) or rel_path
     has_committed_version = _check_has_committed_version(workspace_root, check_head_path)
 
-    for spec in [f":0:{rel_path}", f":{rel_path}", f":./{rel_path}"]:
+    index_specs = [] if source == "head" else [f":0:{rel_path}", f":{rel_path}", f":./{rel_path}"]
+
+    for spec in index_specs:
         try:
             res = subprocess.run(
                 ["git", "show", spec],

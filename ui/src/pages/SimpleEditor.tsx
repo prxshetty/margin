@@ -1,8 +1,10 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { PanelLeft, Sparkles } from 'lucide-react'
+import { FileDiff, PanelLeft, Sparkles } from 'lucide-react'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
+import { DiffView } from '../components/DiffView'
+import { HoverTooltip } from '../components/HoverTooltip'
 import { useEditorStore, type ApiFileItem } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
@@ -11,6 +13,8 @@ import { RestoreConfirmModal } from '../components/RestoreConfirmModal'
 import type { RestoreMode } from '../lib/restoreOptions'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy, savableContent } from '../lib/aiRunGuard'
+import { openReviewFor } from '../lib/applyHarnessResult'
+import { useReviewStore } from '../stores/reviewStore'
 import {
   initWorkspaceStatusSync,
   refreshWorkspaceStatus,
@@ -148,6 +152,8 @@ export default function SimpleEditor() {
   const [showRestoreModal, setShowRestoreModal] = useState(false)
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
+  const [isUnstaging, setIsUnstaging] = useState(false)
+  const [diffState, setDiffState] = useState<{ baseContent: string; label: string } | null>(null)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
   const charCount = content.length
@@ -500,6 +506,72 @@ export default function SimpleEditor() {
     }
   }
 
+  const handleUnstage = useCallback(async () => {
+    if (!currentFilePath || refuseWhileAiBusy()) return
+    setIsUnstaging(true)
+    try {
+      const res = await fetch(`${API_BASE}/api/workspace/unstage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: currentFilePath }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to unstage: ${err?.detail || res.statusText}`)
+        return
+      }
+      await refreshDiffBase(currentFilePath)
+      refreshWorkspaceStatus(true)
+      toast.success(isGitWorkspace ? 'Unstaged — your edits are unchanged.' : 'Snapshot removed — your edits are unchanged.')
+    } catch (err) {
+      toast.error(`Network error while unstaging: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsUnstaging(false)
+    }
+  }, [currentFilePath, isGitWorkspace])
+
+  const handleOpenDiff = useCallback(async () => {
+    if (!currentFilePath) return
+    let base = diffBaseContent
+    let label = isGitWorkspace ? 'Staged / snapshot baseline' : 'Snapshot baseline'
+
+    // After staging, the snapshot base equals the document. Compare with the
+    // committed version instead so the user can still see what they changed.
+    if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(content)) {
+      try {
+        const res = await fetch(
+          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(currentFilePath)}&source=head`,
+          { signal: AbortSignal.timeout(8000) }
+        )
+        if (res.ok) {
+          const data = await res.json()
+          if (data.has_base && data.base_content != null) {
+            base = data.base_content as string
+            label = isGitWorkspace ? 'Git HEAD' : 'Snapshot baseline'
+          }
+        }
+      } catch { /* keep the current base if the probe fails */ }
+    }
+
+    if (base === null) {
+      toast.info('No baseline yet — stage or snapshot a version first.')
+      return
+    }
+    setDiffState({ baseContent: base, label })
+  }, [currentFilePath, diffBaseContent, content, isGitWorkspace])
+
+  const openDiffInReview = useCallback(() => {
+    if (!currentFilePath || !diffState) return
+    const review = openReviewFor(currentFilePath, diffState.baseContent, content, 'manual')
+    if (review) {
+      useReviewStore.getState().openReview(review)
+      setDiffState(null)
+    } else {
+      toast.info('No differences to review.')
+    }
+  }, [currentFilePath, diffState, content])
+
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
     if (isDirty) {
@@ -509,6 +581,7 @@ export default function SimpleEditor() {
   }
 
   const stageDisabled = !currentFilePath || !hasDiffChanges || isStaging || isDeleted || isAiBusy
+  const unstageDisabled = !currentFilePath || !isStaged || isUnstaging || isAiBusy
   const stageTitle = isDeleted
     ? isGitWorkspace
       ? 'Cannot stage a deleted file'
@@ -598,13 +671,16 @@ export default function SimpleEditor() {
             aiPanelOpen={panelOpen}
             setAiPanelOpen={setPanelOpen}
             onStage={handleStageOrSnapshot}
+            onUnstage={handleUnstage}
             onRestore={handleOpenRestore}
             stageDisabled={stageDisabled}
+            unstageDisabled={unstageDisabled}
             restoreDisabled={!canRestore}
             stageLabel={isGitWorkspace ? 'Stage' : 'Snapshot'}
             stageTitle={stageTitle}
             restoreTitle={restoreTitle}
             isStaging={isStaging}
+            isUnstaging={isUnstaging}
             isRestoring={isRestoring}
           />
         </div>
@@ -631,7 +707,7 @@ export default function SimpleEditor() {
               onClick={() => setFilesPanelOpen(false)}
               aria-label="Hide files panel"
               aria-pressed
-              title="Hide files panel"
+              data-tip="Hide files panel"
               className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
             >
               <PanelLeft className="w-3.5 h-3.5" strokeWidth={2} />
@@ -640,7 +716,7 @@ export default function SimpleEditor() {
             <button
               onClick={() => setFilesPanelOpen(true)}
               aria-label="Show files panel"
-              title="Show files panel"
+              data-tip="Show files panel"
               className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -653,7 +729,7 @@ export default function SimpleEditor() {
             onClick={() => setPanelOpen(!panelOpen)}
             aria-label={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
             aria-pressed={panelOpen}
-            title={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
+            data-tip={panelOpen ? 'Hide AI assist' : 'Show AI assist'}
             className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${panelOpen
               ? 'text-[var(--accent-brown)] bg-[var(--bg-icon)]/40 hover:text-[var(--text-heading)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
@@ -661,6 +737,16 @@ export default function SimpleEditor() {
           >
             <Sparkles className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
+          {currentFilePath && (
+            <button
+              onClick={() => { void handleOpenDiff() }}
+              data-tip="Show changes in this file (diff view)"
+              aria-label="Show diff"
+              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--accent-brown)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+            >
+              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+          )}
         </div>
 
         {/* Deleted File Warning Banner */}
@@ -691,6 +777,16 @@ export default function SimpleEditor() {
           </div>
         )}
 
+        {diffState && (
+          <DiffView
+            filePath={currentFilePath ?? ''}
+            baseContent={diffState.baseContent}
+            baseLabel={diffState.label}
+            content={content}
+            onClose={() => setDiffState(null)}
+            onOpenReview={openDiffInReview}
+          />
+        )}
       </div>
 
       {/* Right Sidebar (SimpleAssist) with Slide/Fade Transition */}
@@ -741,6 +837,8 @@ export default function SimpleEditor() {
           )}
         />
       )}
+
+      <HoverTooltip />
     </div>
   )
 }

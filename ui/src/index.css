@@ -1612,6 +1612,26 @@ body {
   }
 }
 
+/* Custom hover tooltip: no native bubble, no shadow, never clipped. */
+.ht-tip {
+  position: fixed;
+  z-index: 80;
+  max-width: 240px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font: 500 11px/1.4 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: ht-in 120ms ease-out both;
+}
+@keyframes ht-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ht-tip { animation: none; }
+}
+
 
 
 

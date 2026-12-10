@@ -13,6 +13,7 @@ import {
   Plus,
   AlertTriangle,
   RotateCcw,
+  Undo2,
 } from 'lucide-react'
 import { useEditorStore, type FileEntry, type ApiFileItem, type FileStatus } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
@@ -208,7 +209,7 @@ function StatusIndicatorBadge({ indicator }: { indicator: StatusIndicator }) {
     <span
       role="img"
       aria-label={indicator.label}
-      title={indicator.label}
+      data-tip={indicator.label}
       data-status-short={indicator.short}
       className="flex items-center justify-center w-3.5 h-3.5 shrink-0"
     >
@@ -336,13 +337,16 @@ async function syncAfterFileDelete(
 export function FileSidebar({
   onSaveCurrentFile,
   onStage,
+  onUnstage,
   onRestore,
   stageDisabled = true,
+  unstageDisabled = true,
   restoreDisabled = true,
   stageLabel = 'Stage',
   stageTitle,
   restoreTitle,
   isStaging = false,
+  isUnstaging = false,
   isRestoring = false,
 }: {
   onSaveCurrentFile?: () => Promise<boolean | void>
@@ -351,13 +355,16 @@ export function FileSidebar({
   aiPanelOpen?: boolean
   setAiPanelOpen?: (open: boolean) => void
   onStage?: () => void | Promise<void>
+  onUnstage?: () => void | Promise<void>
   onRestore?: () => void | Promise<void>
   stageDisabled?: boolean
+  unstageDisabled?: boolean
   restoreDisabled?: boolean
   stageLabel?: string
   stageTitle?: string
   restoreTitle?: string
   isStaging?: boolean
+  isUnstaging?: boolean
   isRestoring?: boolean
 }) {
   const workspaceDir = useEditorStore((s) => s.workspaceDir)
@@ -974,6 +981,8 @@ export function FileSidebar({
   }, [removeFile, setContent, setCurrentFilePath])
 
   const rootFiles = openedFiles.filter((f) => !f.path.includes('/'))
+  const currentStatus = currentFilePath ? fileStatusMap[currentFilePath] : undefined
+  const isStaged = ['staged', 'staged_modified', 'staged_renamed', 'staged_renamed_modified', 'staged_deleted'].includes(currentStatus ?? '')
 
   const profiles = settings?.workspace_profiles || []
   const activeName = (() => {
@@ -1059,7 +1068,7 @@ export function FileSidebar({
           <button
             onClick={toggleSwitcher}
             className={`flex items-center gap-1.5 min-w-0 max-w-full px-1.5 py-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.98] ${showSwitcher ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]' : ''}`}
-            title="Switch workspace"
+            data-tip="Switch workspace or manage workspaces"
           >
             <span className="truncate font-sans font-medium text-[12px]">{activeName}</span>
             <ChevronDown className="w-3 h-3 shrink-0" strokeWidth={2} />
@@ -1116,7 +1125,7 @@ export function FileSidebar({
                   ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
                   }`}
-                title="New file or folder"
+                data-tip="New file or folder"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
@@ -1320,25 +1329,34 @@ export function FileSidebar({
           <div className="flex items-center gap-1.5">
             <button
               data-testid="stage-action"
-              onClick={() => { void onStage?.() }}
-              disabled={stageDisabled}
-              aria-label={stageLabel}
-              title={stageTitle || (isGitWorkspace ? 'Stage current changes' : 'Snapshot current baseline')}
+              data-stage-state={isStaged ? 'unstage' : 'stage'}
+              onClick={() => { void (isStaged ? onUnstage?.() : onStage?.()) }}
+              disabled={isStaged ? unstageDisabled : stageDisabled}
+              aria-label={isStaged ? 'Unstage' : stageLabel}
+              data-tip={isStaged
+                ? (isGitWorkspace ? 'Unstage this file — your edits stay' : 'Remove this snapshot baseline — your edits stay')
+                : (stageTitle || (isGitWorkspace ? 'Stage current changes' : 'Snapshot current baseline'))}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                stageDisabled
+                (isStaged ? unstageDisabled : stageDisabled)
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
               }`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
-              {settings?.show_file_action_labels && <span>{isStaging ? 'Staging…' : stageLabel}</span>}
+              {isStaged ? (
+                <Undo2 className="w-3 h-3 shrink-0" strokeWidth={2} />
+              ) : (
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
+              )}
+              {settings?.show_file_action_labels && (
+                <span>{isStaged ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
+              )}
             </button>
             <button
               data-testid="restore-action"
               onClick={() => { void onRestore?.() }}
               disabled={restoreDisabled}
               aria-label="Restore"
-              title={restoreTitle || 'Restore current file'}
+              data-tip={restoreTitle || 'Restore this file to a previous baseline'}
               className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                 restoreDisabled
                   ? 'text-[var(--text-disabled)] cursor-not-allowed'
@@ -1462,12 +1480,12 @@ function FolderRow({
             </span>
           )}
           {!isExpanded && hasModifiedChildren && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brown)] shrink-0 ml-1" title="Contains modified files" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brown)] shrink-0 ml-1" data-tip="Contains modified files" />
           )}
         </div>
         <button
           onClick={onRowMenu}
-          title="Folder actions"
+          data-tip="Folder actions"
           aria-label={`Actions for folder ${name}`}
           className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
         >
@@ -1650,7 +1668,7 @@ function FileRow({
         {manifestIssues && !manifestIssues.isValid && manifestIssues.totalCount > 0 && (
           <span
             className="flex items-center text-[var(--accent-brown)] hover:opacity-80 transition-opacity shrink-0"
-            title={formatManifestTooltip(manifestIssues)}
+            data-tip={formatManifestTooltip(manifestIssues)}
           >
             <AlertTriangle size={12} className="stroke-[2.2]" />
           </span>
@@ -1659,7 +1677,7 @@ function FileRow({
         {!isDeleted && (
           <button
             onClick={onRowMenu}
-            title={`Actions for ${file.name}`}
+            data-tip="File actions"
             aria-label={`Actions for ${file.name}`}
             className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
           >
