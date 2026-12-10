@@ -13,6 +13,7 @@ import {
   Trash2,
   Plus,
   AlertTriangle,
+  GitCommitHorizontal,
   RotateCcw,
   Undo2,
 } from 'lucide-react'
@@ -23,7 +24,7 @@ import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy } from '../lib/aiRunGuard'
 import { countReview, diffHunks } from '../lib/diffReview'
 import { prepareWorkspaceSwitch, detachOpenFile } from '../lib/workspaceSwitch'
-import { refreshWorkspaceStatus, normalizeMarkdownText, syncManifestFile } from '../lib/workspaceStatus'
+import { refreshWorkspaceStatus, refreshDiffBase, normalizeMarkdownText, syncManifestFile } from '../lib/workspaceStatus'
 import { formatManifestTooltip, isManifestPath } from '../lib/manifestValidator'
 import { DeleteConfirmModal } from './DeleteConfirmModal'
 import { CreateFileModal } from './CreateFileModal'
@@ -1078,6 +1079,54 @@ export function FileSidebar({
   // the staged content is clean (nothing left to stage).
   const showUnstage = isStaged && stageDisabled
 
+  const [showCommitModal, setShowCommitModal] = useState(false)
+  const [commitMessage, setCommitMessage] = useState('')
+  const [isCommitting, setIsCommitting] = useState(false)
+  const canCommit = Boolean(currentFilePath) && currentStatus !== undefined && currentStatus !== 'clean'
+
+  const handleConfirmCommit = useCallback(async () => {
+    const path = currentFilePath
+    const message = commitMessage.trim()
+    if (!path || !message || isCommitting) return
+    if (refuseWhileAiBusy()) return
+    setIsCommitting(true)
+    try {
+      if (onSaveCurrentFile) {
+        const saveResult = await onSaveCurrentFile()
+        if (saveResult === false) {
+          toast.error('Could not save the file — commit cancelled.')
+          return
+        }
+      }
+      const res = await fetch(`${API_BASE}/api/workspace/commit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, message }),
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to commit: ${err?.detail || res.statusText}`)
+        return
+      }
+      const data = await res.json().catch(() => ({}))
+      const fileName = path.split('/').pop() || path
+      toast.success(data.commit ? `Committed ${fileName} · ${data.commit}` : `Committed ${fileName}`)
+      const store = useEditorStore.getState()
+      store.setOpenedFiles(
+        store.openedFiles.map((f) => (f.path === path ? { ...f, tracked: true } : f))
+      )
+      setShowCommitModal(false)
+      setCommitMessage('')
+      await refreshDiffBase(path)
+      refreshWorkspaceStatus(true)
+    } catch (err) {
+      toast.error(`Network error while committing: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsCommitting(false)
+    }
+  }, [currentFilePath, commitMessage, isCommitting, onSaveCurrentFile, setShowCommitModal, setCommitMessage])
+
   const profiles = settings?.workspace_profiles || []
   const activeName = (() => {
     const linked = settings?.linked_workspace_dir
@@ -1422,7 +1471,7 @@ export function FileSidebar({
           shown only when there is an active document in the editor. */}
       {currentFilePath && (
         <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               data-testid="stage-action"
               data-stage-state={showUnstage ? 'unstage' : 'stage'}
@@ -1470,6 +1519,83 @@ export function FileSidebar({
               <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
               <span>{isRestoring ? 'Restoring…' : 'Restore'}</span>
             </button>
+            {isGitWorkspace && (
+              <button
+                data-testid="commit-action"
+                onClick={() => setShowCommitModal(true)}
+                disabled={!canCommit || isCommitting}
+                aria-label="Commit this file"
+                className={`flex items-center gap-1.5 px-2 py-1 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                  !canCommit || isCommitting
+                    ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
+                }`}
+              >
+                <GitCommitHorizontal className="w-3 h-3 shrink-0" strokeWidth={2} />
+                <span>{isCommitting ? 'Committing…' : 'Commit'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Commit message modal */}
+      {showCommitModal && currentFilePath && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fade-in"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !isCommitting) {
+              setShowCommitModal(false)
+              setCommitMessage('')
+            }
+          }}
+        >
+          <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-md w-full p-5 space-y-4 text-[var(--text)]">
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-[var(--text-heading)]">
+                Commit {currentFilePath.split('/').pop() || currentFilePath}?
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Saves the current version of this file to Git history. Other files are untouched.
+              </p>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleConfirmCommit()
+              }}
+              className="space-y-4"
+            >
+              <input
+                autoFocus
+                value={commitMessage}
+                onChange={(e) => setCommitMessage(e.target.value)}
+                placeholder="Describe this change…"
+                aria-label="Commit message"
+                disabled={isCommitting}
+                className="w-full h-9 rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-input)] px-2.5 text-[12px] text-[var(--text)] outline-none focus:border-[var(--text-secondary)]"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCommitModal(false)
+                    setCommitMessage('')
+                  }}
+                  disabled={isCommitting}
+                  className="px-3 py-1.5 rounded-[6px] text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!commitMessage.trim() || isCommitting}
+                  className="px-3 py-1.5 rounded-[6px] text-[11px] font-medium bg-[var(--accent-brown)] text-[var(--text-inverse)] hover:bg-[var(--accent-brown-hover)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isCommitting ? 'Committing…' : 'Commit'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

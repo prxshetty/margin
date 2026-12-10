@@ -1635,6 +1635,19 @@ class FileStorageService:
             _write_text_lf(shadow_path, content or "")
             return {"success": True, "is_git": False, "base_content": content, "has_committed_version": True}
 
+    def commit_file(self, path: str, message: str) -> Dict[str, Any]:
+        """Commit one document in git (stages its current content first)."""
+        full_path = self._safe_resolve(path)
+        if full_path.suffix.lower() != ".md":
+            raise ValueError("Only markdown files can be committed via this endpoint")
+        if not message.strip():
+            raise ValueError("Commit message is required")
+        workspace_root = self.workspace_dir.resolve()
+        rel_path = _posix_rel(full_path, workspace_root)
+        if not self.is_git_repo():
+            raise ValueError("Commit requires a Git workspace")
+        return git_service.commit_git_file(workspace_root, rel_path, message)
+
     def unstage_file(self, path: str) -> Dict[str, Any]:
         """Unstage a document without changing its working-tree content."""
         full_path = self._safe_resolve(path)

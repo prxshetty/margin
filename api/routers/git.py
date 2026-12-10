@@ -27,6 +27,11 @@ class StageFileRequest(BaseModel):
     content: Optional[str] = None
 
 
+class CommitFileRequest(BaseModel):
+    path: str
+    message: str
+
+
 def _resolve_existing_dir(raw: str | None) -> Path:
     """Validate a workspace path argument: absolute, resolvable, an existing
     directory. Shared by the git endpoints so their 400s stay identical."""
@@ -150,6 +155,29 @@ def restore_diff_base(req: RestoreDiffBaseRequest):
     except Exception:
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
+
+
+@router.post("/commit")
+def commit_file(req: CommitFileRequest):
+    """Commit one path in git (stages its current content first)."""
+    try:
+        res = storage.commit_file(req.path, req.message)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to commit file."))
+        return res
+    except HTTPException:
+        raise
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File not found.")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to commit file")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 
 @router.post("/unstage")

@@ -1612,6 +1612,18 @@ body {
   }
 }
 
+/* Diff green/red tokens, global so the sidebar counts and the diff pane
+   share the editor review palette (previously scoped to the removed
+   chat-mounted review panel). Derived from theme vars: theme-safe. */
+:root {
+  --dr-add: var(--accent-green);
+  --dr-del: var(--danger);
+  --dr-add-bg: color-mix(in srgb, var(--dr-add) 12%, var(--bg-elevated));
+  --dr-del-bg: color-mix(in srgb, var(--dr-del) 10%, var(--bg-elevated));
+  --dr-add-ink: color-mix(in srgb, var(--dr-add) 78%, var(--text));
+  --dr-del-ink: color-mix(in srgb, var(--dr-del) 78%, var(--text));
+}
+
 /* Custom hover tooltip: no native bubble, no shadow, never clipped. */
 .ht-tip {
   position: fixed;
