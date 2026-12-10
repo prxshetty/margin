@@ -1352,7 +1352,7 @@ export function FileSidebar({
                 data-tip="Toggle diff mode"
                 className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
                   diffMode
-                    ? 'text-[var(--accent-brown)]'
+                    ? 'text-[var(--text-heading)]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
                   }`}
               >

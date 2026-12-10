@@ -27,7 +27,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
         className={`flex items-center justify-center w-7 h-7 rounded-[6px] transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
           filesOpen
-            ? 'text-[var(--accent-brown)] bg-[var(--bg-icon)]/40 hover:text-[var(--text-heading)]'
+            ? 'text-[var(--text-heading)] bg-[var(--bg-icon)]/40'
             : 'text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40'
           }`}
       >
@@ -46,7 +46,7 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
         data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
         className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
           filesOpen
-            ? 'text-[var(--accent-brown)]'
+            ? 'text-[var(--text-heading)]'
             : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
           }`}
       >
