@@ -598,6 +598,8 @@ class FileStorageService:
         self.settings_path = _CONFIG_DIR / "settings.json"
         self.workspace_dir = resolve_default_workspace_dir(self.base_dir)
         self.outputs_dir = self.workspace_dir / "outputs"
+        # Search cache: (workspace, path) -> (mtime_ns, size, content, lowered)
+        self._search_cache = {}
         self.load_settings()
 
     def load_settings(self):
@@ -897,26 +899,53 @@ class FileStorageService:
         ]
 
         results = []
+        workspace_key = str(self.workspace_dir.resolve())
         for f in files:
+            if len(results) >= 50:
+                break
             path_match = q in f["path"].lower()
             snippet = None
             line_no = None
             match_count = 0
+            content = ""
+            lowered = ""
             try:
-                content = self.read_input_file(f["path"])
+                st = self._safe_resolve(f["path"]).stat()
             except Exception:
-                content = ""
-            for idx, line in enumerate(content.splitlines(), start=1):
-                count = line.lower().count(q)
-                if count:
-                    match_count += count
-                    if snippet is None:
-                        text = line.strip()
-                        pos = text.lower().find(q)
-                        start = max(0, pos - 60)
-                        end = min(len(text), pos + len(q) + 80)
-                        snippet = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
-                        line_no = idx
+                st = None
+            if st is not None and st.st_size <= 1_000_000:
+                cache_key = (workspace_key, f["path"])
+                cached = self._search_cache.get(cache_key)
+                if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                    content, lowered = cached[2], cached[3]
+                else:
+                    try:
+                        content = self.read_input_file(f["path"])
+                    except Exception:
+                        content = ""
+                    lowered = content.lower()
+                    self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
+            elif st is None:
+                # Missing/deleted on disk: read_input_file falls back to the
+                # git/shadow baseline; search that uncached.
+                try:
+                    content = self.read_input_file(f["path"])
+                except Exception:
+                    content = ""
+                lowered = content.lower()
+            # else: oversize file — name/path matches only, no content scan.
+            if lowered:
+                for idx, (line, lline) in enumerate(zip(content.splitlines(), lowered.splitlines()), start=1):
+                    count = lline.count(q)
+                    if count:
+                        match_count += count
+                        if snippet is None:
+                            text = line.strip()
+                            pos = text.lower().find(q)
+                            start = max(0, pos - 60)
+                            end = min(len(text), pos + len(q) + 80)
+                            snippet = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
+                            line_no = idx
             if not path_match and match_count == 0:
                 continue
             results.append({
@@ -997,6 +1026,7 @@ class FileStorageService:
         if target_path.exists():
             raise FileExistsError(f"File already exists: {folder + '/' if folder else ''}{name}")
 
+        self._search_cache.clear()
         _write_text_lf(target_path, content or "")
         rel_path = f"{folder}/{name}" if folder else name  # always posix-style
 
@@ -1006,6 +1036,7 @@ class FileStorageService:
         target_path = self._safe_resolve(path)
         if not target_path.exists():
             raise FileNotFoundError(f"File not found: {path}")
+        self._search_cache.clear()
         _write_text_lf(target_path, content or "")
         return True
 
@@ -1019,6 +1050,7 @@ class FileStorageService:
         workspace_root = self.workspace_dir.resolve()
         rel_path = _posix_rel(full_path, workspace_root)
 
+        self._search_cache.clear()
         deleted_via_git = False
         if self.is_git_repo():
             if git_service.is_git_tracked(self.workspace_dir, rel_path):
@@ -1088,8 +1120,9 @@ class FileStorageService:
             raise ValueError("New file name is required")
         if not new_name.lower().endswith(".md"):
             new_name = f"{new_name}.md"
-        if "/" in new_name or "\\" in new_name or new_name.startswith(".") or ".." in new_name or "\n" in new_name or "\r" in new_name:
+        if "/" in new_name or "\\" in new_name or new_name.startswith(".") or new_name.startswith(":") or ".." in new_name or "\n" in new_name or "\r" in new_name:
             raise ValueError("Invalid file name")
+        self._search_cache.clear()
         if new_name == old_path.name:
             workspace_root = self.workspace_dir.resolve()
             old_rel = _posix_rel(old_path, workspace_root)
@@ -1176,6 +1209,7 @@ class FileStorageService:
                 "path": _posix_rel(old_path, self.workspace_dir.resolve()),
             }
 
+        self._search_cache.clear()
         new_path = old_path.with_name(new_name)
         if new_path.exists():
             raise FileExistsError(f"Folder already exists: {_posix_rel(new_path, self.workspace_dir.resolve())}")
@@ -1188,6 +1222,7 @@ class FileStorageService:
 
     def delete_folder(self, path: str) -> bool:
         """Recursively delete a workspace folder and everything inside it."""
+        self._search_cache.clear()
         full_path = self._safe_resolve(path)
         if not full_path.exists() or not full_path.is_dir():
             raise FileNotFoundError(f"Folder not found: {path}")

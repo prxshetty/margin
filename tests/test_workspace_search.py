@@ -52,6 +52,40 @@ def test_search_matches_file_name_and_folder(workspace):
     assert body["files"][0]["match_type"] == "name"
 
 
+def test_search_skips_oversize_file_content(workspace):
+    big = workspace / "chapters" / "big.md"
+    big.write_text(("padding " * 200_000) + "\nneedle\n", encoding="utf-8")
+
+    res = client.get("/api/workspace/search", params={"q": "needle"})
+
+    assert res.status_code == 200, res.text
+    assert res.json()["files"] == []
+
+
+def test_search_reflects_rename_and_update(workspace):
+    assert client.get("/api/workspace/search", params={"q": "hero"}).json()["files"]
+
+    storage.rename_input_file("characters/hero.md", "renamed.md")
+    after_rename = client.get("/api/workspace/search", params={"q": "hero"}).json()
+    assert all(f["path"] != "characters/hero.md" for f in after_rename["files"])
+    assert client.get("/api/workspace/search", params={"q": "renamed"}).json()["files"]
+
+    storage.update_input_file("characters/renamed.md", "# Renamed\nbrandnewterm\n")
+    updated = client.get("/api/workspace/search", params={"q": "brandnewterm"}).json()
+    assert [f["path"] for f in updated["files"]] == ["characters/renamed.md"]
+    stale = client.get("/api/workspace/search", params={"q": "under the stairs"}).json()
+    assert stale["files"] == []
+
+
+def test_search_caps_results_at_50(workspace):
+    for i in range(60):
+        (workspace / "chapters" / f"cap-{i:02d}.md").write_text("needle\n", encoding="utf-8")
+
+    res = client.get("/api/workspace/search", params={"q": "needle"})
+
+    assert len(res.json()["files"]) == 50
+
+
 def test_search_empty_query_returns_no_results(workspace):
     res = client.get("/api/workspace/search", params={"q": "  "})
 
