@@ -72,7 +72,7 @@ interface WorkspaceSearchResponse {
 const TREE_BASE_PADDING = 6
 const TREE_GUIDE_OFFSET = 7
 const TREE_GUIDE_LINE = 'bg-[var(--text-muted)]/70'
-const TREE_HOVER_GAP = 4
+const TREE_HOVER_GAP = 2
 
 const CHANGED_STATUSES: ReadonlySet<string> = new Set([
   'unstaged_modified',
@@ -2227,7 +2227,6 @@ function FileRow({
           : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/30 hover:text-[var(--text)]'
           }`}
       >
-        <span className="w-3 shrink-0" aria-hidden="true" />
         <div
           className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
           title={file.path}
