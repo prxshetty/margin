@@ -1308,7 +1308,7 @@ export function FileSidebar({
       className="flex flex-col gap-3 w-full h-full overflow-y-auto select-none"
     >
       {/* Workspace switcher + layout row */}
-      <div className="flex items-center gap-1.5 pb-2.5 border-b border-[var(--border-sidebar)] shrink-0 select-none animate-fade-in">
+      <div className="flex items-center gap-1.5 pb-2.5 shrink-0 select-none animate-fade-in">
         <div className="relative flex-1 min-w-0" ref={switcherRef}>
           <button
             onClick={toggleSwitcher}
@@ -1493,7 +1493,7 @@ export function FileSidebar({
             }}
             placeholder="Search files and content…"
             aria-label="Search workspace"
-            className="w-full h-7 rounded-[6px] bg-[var(--border-sidebar)]/40 border border-transparent pl-2.5 pr-8 text-[11px] font-sans text-[var(--text)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-sidebar)] focus:bg-[var(--border-sidebar)]/60 transition-colors"
+            className="w-full h-7 rounded-[14px] bg-[var(--border-sidebar)]/40 border border-transparent pl-3 pr-8 text-[11px] font-sans text-[var(--text)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-sidebar)] focus:bg-[var(--border-sidebar)]/60 transition-colors"
           />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" aria-hidden="true">
             {searchLoading ? (
@@ -1720,10 +1720,11 @@ export function FileSidebar({
         )
       })()}
 
-      {/* File-scoped Git actions. Native sidebar chrome: a plain bordered row,
-          shown only when there is an active document in the editor. */}
+      {/* File-scoped Git actions, in a composer-style card matching the AI
+          sidebar's input card. Shown only with an active document. */}
       {currentFilePath && (
-        <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
+        <div className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-2 pb-2 pt-1 select-none animate-fade-in">
+          <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-[0_2px_8px_rgba(0,0,0,0.04)] rounded-[14px] px-2 py-2">
           <div className="grid grid-cols-3 gap-1.5">
             <div ref={stageMenuRef} className="relative flex min-w-0 gap-0.5">
             <button
@@ -1806,6 +1807,7 @@ export function FileSidebar({
                 <span className="truncate">{isCommitting ? 'Committing…' : 'Commit'}</span>
               </button>
             )}
+          </div>
           </div>
         </div>
       )}

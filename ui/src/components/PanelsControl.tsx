@@ -22,9 +22,9 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
       <button
         data-testid="panels-editor-toggle"
         onClick={onToggleFiles}
-        aria-label={filesOpen ? 'Hide files panel' : 'Show files panel'}
+        aria-label={filesOpen ? 'Hide sidebar' : 'Show sidebar'}
         aria-pressed={filesOpen}
-        data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
+        data-tip={filesOpen ? 'Hide sidebar' : 'Show sidebar'}
         className="flex items-center justify-center w-7 h-7 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <PanelLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -37,9 +37,9 @@ export function PanelsControl({ filesOpen, aiOpen, onToggleFiles, onToggleAi, va
       <button
         data-testid="panels-toggle"
         onClick={onToggleFiles}
-        aria-label={filesOpen ? 'Hide files panel' : 'Show files panel'}
+        aria-label={filesOpen ? 'Hide sidebar' : 'Show sidebar'}
         aria-pressed={filesOpen}
-        data-tip={filesOpen ? 'Hide files panel' : 'Show files panel'}
+        data-tip={filesOpen ? 'Hide sidebar' : 'Show sidebar'}
         className="flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-colors cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
       >
         <PanelLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
