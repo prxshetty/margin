@@ -740,14 +740,109 @@ def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
     return True
 
 
-def get_git_diff_base(workspace_root: Path, rel_path: str, source: str = "index") -> Dict[str, Any]:
-    """Resolve diff base content for a document from Git index or HEAD.
+def _validate_branch_ref(ref: str) -> str:
+    """Reject refs that could be parsed as git options or are malformed."""
+    ref = (ref or "").strip()
+    if (
+        not ref
+        or ref.startswith("-")
+        or ".." in ref
+        or ref.startswith("/")
+        or ref.endswith("/")
+        or ref.endswith(".lock")
+        or not re.fullmatch(r"[A-Za-z0-9._/-]+", ref)
+    ):
+        raise ValueError(f"Invalid branch ref: {ref!r}")
+    return ref
+
+
+def list_git_branches(workspace_root: Path) -> Dict[str, Any]:
+    """Local and remote branch names (short form), current branch first-class."""
+    current = None
+    try:
+        res_cur = subprocess.run(
+            ["git", "branch", "--show-current"],
+            cwd=str(workspace_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5,
+        )
+        if res_cur.returncode == 0 and res_cur.stdout.strip():
+            current = res_cur.stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    parsed: List[tuple] = []
+    try:
+        res = subprocess.run(
+            ["git", "branch", "-a", "--format=%(refname)"],
+            cwd=str(workspace_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                name = line.strip()
+                is_remote = False
+                if name.startswith("refs/heads/"):
+                    name = name[len("refs/heads/"):]
+                elif name.startswith("refs/remotes/"):
+                    name = name[len("refs/remotes/"):]
+                    is_remote = True
+                else:
+                    continue
+                if not name or name == "HEAD" or name.endswith("/HEAD"):
+                    continue
+                if name not in [n for n, _ in parsed]:
+                    parsed.append((name, is_remote))
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    # Locals first, then remotes, each alphabetical.
+    parsed.sort(key=lambda item: (item[1], item[0].lower()))
+    return {"branches": [name for name, _ in parsed], "current": current}
+
+
+def get_git_diff_base(workspace_root: Path, rel_path: str, source: str = "index", ref: str = "") -> Dict[str, Any]:
+    """Resolve diff base content for a document from Git index, HEAD, or a branch.
 
     `source="head"` skips the index so a staged file can still be compared
-    with its committed baseline.
+    with its committed baseline. `source="branch"` compares against `ref`
+    (a local or remote branch name) and never falls back to HEAD.
     """
     check_head_path = get_git_rename_source(workspace_root, rel_path) or rel_path
     has_committed_version = _check_has_committed_version(workspace_root, check_head_path)
+
+    if source == "branch":
+        branch_ref = _validate_branch_ref(ref)
+        for candidate in dict.fromkeys([rel_path, check_head_path]):
+            for spec in [f"{branch_ref}:./{candidate}", f"{branch_ref}:{candidate}"]:
+                try:
+                    res = subprocess.run(
+                        ["git", "show", spec],
+                        cwd=str(workspace_root),
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=5,
+                    )
+                    if res.returncode == 0:
+                        return {
+                            "is_git": True,
+                            "base_content": res.stdout,
+                            "has_base": True,
+                            "is_new": False,
+                            "tracked": True,
+                            "has_committed_version": has_committed_version,
+                        }
+                except (subprocess.SubprocessError, OSError):
+                    pass
+        return {
+            "is_git": True,
+            "base_content": None,
+            "has_base": False,
+            "is_new": True,
+            "tracked": False,
+            "has_committed_version": has_committed_version,
+        }
 
     index_specs = [] if source == "head" else [f":0:{rel_path}", f":{rel_path}", f":./{rel_path}"]
 

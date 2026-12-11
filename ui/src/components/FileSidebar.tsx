@@ -385,6 +385,7 @@ export function FileSidebar({
   onCloseDiffView,
   diffMode = false,
   diffBaseSource = null,
+  diffBaseRef = null,
   onChangeDiffBase,
   onRestore,
   stageDisabled = true,
@@ -409,8 +410,9 @@ export function FileSidebar({
   /** Called after a file is selected while diff mode is off (dismiss stale diff). */
   onCloseDiffView?: () => void
   diffMode?: boolean
-  diffBaseSource?: 'head' | 'index' | null
-  onChangeDiffBase?: (source: 'head' | 'index') => void
+  diffBaseSource?: 'head' | 'index' | 'branch' | null
+  diffBaseRef?: string | null
+  onChangeDiffBase?: (source: 'head' | 'index' | 'branch', ref?: string) => void
   onRestore?: () => void | Promise<void>
   stageDisabled?: boolean
   unstageDisabled?: boolean
@@ -449,7 +451,8 @@ export function FileSidebar({
   const initialLoadDone = useRef(false)
 
   const [showCreateMenu, setShowCreateMenu] = useState(false)
-  const [showDiffMenu, setShowDiffMenu] = useState(false)
+  const [showBranchMenu, setShowBranchMenu] = useState(false)
+  const [branches, setBranches] = useState<string[]>([])
   const [showStageMenu, setShowStageMenu] = useState(false)
   const stageMenuRef = useRef<HTMLDivElement>(null)
   const createMenuRef = useRef<HTMLDivElement>(null)
@@ -633,6 +636,21 @@ export function FileSidebar({
     }, 250)
     return () => clearTimeout(timer)
   }, [searchQuery, linkedWorkspaceDir])
+
+  // Branch list for the diff-baseline pill (local + remote-tracking).
+  useEffect(() => {
+    if (!diffMode || !isGitWorkspace) return
+    let active = true
+    fetch(`${API_BASE}/api/workspace/branches`, { signal: AbortSignal.timeout(8000) })
+      .then((res) => (res.ok ? res.json() : { branches: [] }))
+      .then((data) => {
+        if (active) setBranches(Array.isArray(data.branches) ? data.branches : [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [diffMode, isGitWorkspace])
 
   // Close dropdowns on click outside
   useEffect(() => {
@@ -1400,62 +1418,25 @@ export function FileSidebar({
                 </div>
               )}
             </div>
-            {/* Diff toggle (split): icon toggles review mode, chevron picks baseline. */}
-            <div className="relative flex items-center shrink-0 gap-0.5">
-              <button
-                data-testid="diff-toggle"
-                onClick={() => {
-                  setShowDiffMenu(false)
-                  void onToggleDiff?.()
-                }}
-                aria-label="Toggle diff mode"
-                aria-pressed={diffMode}
-                data-tip="Toggle diff mode"
-                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                  diffMode
-                    ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-                  }`}
-              >
-                <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </button>
-              {diffMode && isGitWorkspace && diffBaseSource && onChangeDiffBase && (
-                <button
-                  onClick={() => setShowDiffMenu((open) => !open)}
-                  aria-label="Comparison baseline"
-                  aria-expanded={showDiffMenu}
-                  className="flex items-center justify-center w-4 h-6 shrink-0 rounded-[4px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
-                >
-                  <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showDiffMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
-                </button>
-              )}
-              {showDiffMenu && diffMode && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setShowDiffMenu(false)} />
-                  <div className="absolute right-0 top-full mt-1.5 z-50 w-40 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
-                    {(['head', 'index'] as const).map((src) => {
-                      const isActive = diffBaseSource === src
-                      return (
-                        <button
-                          key={src}
-                          onClick={() => {
-                            onChangeDiffBase?.(src)
-                            setShowDiffMenu(false)
-                          }}
-                          aria-pressed={isActive}
-                          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
-                        >
-                          <span className="flex-1 min-w-0 font-sans font-medium truncate">
-                            {src === 'head' ? 'vs HEAD (committed)' : 'vs Staged'}
-                          </span>
-                          {isActive && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
+            {/* Diff toggle: baseline selection lives in the pill under the
+                search row (diff mode only) — no button pops in beside this. */}
+            <button
+              data-testid="diff-toggle"
+              onClick={() => {
+                setShowBranchMenu(false)
+                void onToggleDiff?.()
+              }}
+              aria-label="Toggle diff mode"
+              aria-pressed={diffMode}
+              data-tip="Toggle diff mode"
+              className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                diffMode
+                  ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                }`}
+            >
+              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
             <PanelsControl
               variant="sidebar"
               filesOpen={Boolean(filesPanelOpen)}
@@ -1502,6 +1483,75 @@ export function FileSidebar({
               <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
             )}
           </span>
+        </div>
+      )}
+
+      {/* Diff baseline pill: only in diff mode (Git workspaces). Picking a
+          segment swaps the baseline in place — no menu, no layout shift in
+          the header. The Branch segment opens the branch list. */}
+      {diffMode && isGitWorkspace && diffBaseSource && workspaceDir && (
+        <div className="relative flex items-center gap-1.5 shrink-0 -mt-1.5">
+          <span className="text-[10px] text-[var(--text-muted)]">vs</span>
+          <span className="flex items-center rounded-full bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Diff baseline">
+            {([['head', 'HEAD'], ['index', 'Staged']] as const).map(([src, label]) => (
+              <button
+                key={src}
+                aria-pressed={diffBaseSource === src}
+                onClick={() => {
+                  setShowBranchMenu(false)
+                  onChangeDiffBase?.(src)
+                }}
+                className={`h-6 px-2.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
+                  diffBaseSource === src
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                  }`}
+              >
+                {label}
+              </button>
+            ))}
+            {branches.length > 0 && (
+              <button
+                aria-pressed={diffBaseSource === 'branch'}
+                aria-expanded={showBranchMenu}
+                aria-label="Compare against a branch"
+                onClick={() => setShowBranchMenu((open) => !open)}
+                className={`flex items-center gap-1 h-6 px-2.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
+                  diffBaseSource === 'branch'
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                  }`}
+              >
+                <span className="max-w-[90px] truncate">
+                  {diffBaseSource === 'branch' && diffBaseRef ? diffBaseRef : 'Branch'}
+                </span>
+                <ChevronDown className={`w-3 h-3 shrink-0 transition-transform duration-150 ${showBranchMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+              </button>
+            )}
+          </span>
+          {showBranchMenu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowBranchMenu(false)} />
+              <div className="absolute left-0 top-full mt-1.5 z-50 w-48 max-h-56 overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                {branches.map((branch) => (
+                  <button
+                    key={branch}
+                    onClick={() => {
+                      onChangeDiffBase?.('branch', branch)
+                      setShowBranchMenu(false)
+                    }}
+                    aria-pressed={diffBaseSource === 'branch' && diffBaseRef === branch}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                  >
+                    <span className="flex-1 min-w-0 truncate">{branch}</span>
+                    {diffBaseSource === 'branch' && diffBaseRef === branch && (
+                      <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1720,11 +1770,10 @@ export function FileSidebar({
         )
       })()}
 
-      {/* File-scoped Git actions, in a composer-style card matching the AI
-          sidebar's input card. Shown only with an active document. */}
+      {/* File-scoped Git actions. Native sidebar chrome: a plain bordered row,
+          shown only when there is an active document in the editor. */}
       {currentFilePath && (
-        <div className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-2 pb-2 pt-1 select-none animate-fade-in">
-          <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-[0_2px_8px_rgba(0,0,0,0.04)] rounded-[14px] px-2 py-2">
+        <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
           <div className="grid grid-cols-3 gap-1.5">
             <div ref={stageMenuRef} className="relative flex min-w-0 gap-0.5">
             <button
@@ -1807,7 +1856,6 @@ export function FileSidebar({
                 <span className="truncate">{isCommitting ? 'Committing…' : 'Commit'}</span>
               </button>
             )}
-          </div>
           </div>
         </div>
       )}

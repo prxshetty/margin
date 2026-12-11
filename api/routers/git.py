@@ -112,10 +112,18 @@ def get_workspace_status():
         raise HTTPException(status_code=500, detail="Failed to get workspace status.")
 
 
-@router.get("/diff-base")
-def get_diff_base(path: str, source: str = "index"):
+@router.get("/branches")
+def list_branches():
     try:
-        return storage.get_diff_base(path, source=source)
+        return storage.list_branches()
+    except Exception:
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.get("/diff-base")
+def get_diff_base(path: str, source: str = "index", ref: str = ""):
+    try:
+        return storage.get_diff_base(path, source=source, ref=ref)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found.")
     except PermissionError:

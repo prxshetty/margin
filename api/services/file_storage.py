@@ -1572,7 +1572,13 @@ class FileStorageService:
         """Check if the current workspace directory is inside a git work tree."""
         return git_service.is_git_repo(self.workspace_dir)
 
-    def get_diff_base(self, path: str, source: str = "index") -> Dict[str, Any]:
+    def list_branches(self) -> Dict[str, Any]:
+        """Local and remote branch names for diff-baseline selection."""
+        if not self.is_git_repo():
+            return {"branches": [], "current": None}
+        return git_service.list_git_branches(self.workspace_dir.resolve())
+
+    def get_diff_base(self, path: str, source: str = "index", ref: str = "") -> Dict[str, Any]:
         """Resolve the diff base content for a document."""
         full_path = self._safe_resolve(path)
         if full_path.suffix.lower() != ".md":
@@ -1582,7 +1588,7 @@ class FileStorageService:
         is_git = self.is_git_repo()
 
         if is_git:
-            return git_service.get_git_diff_base(workspace_root, rel_path, source=source)
+            return git_service.get_git_diff_base(workspace_root, rel_path, source=source, ref=ref)
         else:
             # Non-git workspace: shadow file copy in .margin-shadow/
             shadow_path = workspace_root / ".margin-shadow" / Path(rel_path)

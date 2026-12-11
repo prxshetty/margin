@@ -153,7 +153,7 @@ export default function SimpleEditor() {
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
   const [isUnstaging, setIsUnstaging] = useState(false)
-  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | null; loading?: boolean } | null>(null)
+  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | 'branch' | null; ref?: string | null; loading?: boolean } | null>(null)
   const diffMode = useEditorStore((s) => s.diffMode)
   const setDiffMode = useEditorStore((s) => s.setDiffMode)
 
@@ -568,7 +568,7 @@ export default function SimpleEditor() {
     }
   }, [currentFilePath, isGitWorkspace])
 
-  const handleOpenDiff = useCallback(async (targetPath?: string, sourceOverride?: 'head' | 'index') => {
+  const handleOpenDiff = useCallback(async (targetPath?: string, sourceOverride?: 'head' | 'index' | 'branch', refOverride?: string) => {
     // Read fresh state: after a file switch the closure still names the old
     // file, but the store already holds the newly selected one.
     const store = useEditorStore.getState()
@@ -582,10 +582,11 @@ export default function SimpleEditor() {
       ? store.aiPendingEdit.previousContent
       : null
 
-    const fetchBase = async (source: 'head' | 'index'): Promise<string | null> => {
+    const fetchBase = async (source: 'head' | 'index' | 'branch', ref?: string): Promise<string | null> => {
       try {
+        const refParam = source === 'branch' && ref ? `&ref=${encodeURIComponent(ref)}` : ''
         const res = await fetch(
-          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=${source}`,
+          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=${source}${refParam}`,
           { signal: AbortSignal.timeout(8000) }
         )
         if (!res.ok) return null
@@ -608,15 +609,23 @@ export default function SimpleEditor() {
       setDiffState((prev) => (prev?.loading && prev.filePath === path ? null : prev))
 
     let base: string | null
-    let source: 'head' | 'index' | null = sourceOverride ?? 'index'
-    let label = isGitWorkspace ? (source === 'head' ? 'Git HEAD' : 'Staged baseline') : 'Snapshot baseline'
+    let source: 'head' | 'index' | 'branch' | null = sourceOverride ?? 'index'
+    let label = !isGitWorkspace
+      ? 'Snapshot baseline'
+      : source === 'head'
+        ? 'Git HEAD'
+        : source === 'branch'
+          ? `Branch ${refOverride ?? ''}`
+          : 'Staged baseline'
 
     if (sourceOverride) {
-      base = await fetchBase(sourceOverride)
+      base = await fetchBase(sourceOverride, refOverride)
       if (base === null) {
         toast.info(sourceOverride === 'head'
           ? 'No committed version yet — nothing to compare against HEAD.'
-          : 'Nothing staged yet for this file.')
+          : sourceOverride === 'branch'
+            ? `No version of this file in ${refOverride ?? 'that branch'} yet.`
+            : 'Nothing staged yet for this file.')
         clearLoading()
         return
       }
@@ -659,7 +668,7 @@ export default function SimpleEditor() {
       clearLoading()
       return
     }
-    setDiffState({ filePath: path, baseContent: base, label, source })
+    setDiffState({ filePath: path, baseContent: base, label, source, ref: source === 'branch' ? refOverride ?? null : null })
     // Diff mode IS review mode: decisions are available inline immediately,
     // with any previously persisted decisions for this baseline restored.
     const review = openReviewFor(path, base, docContent, 'manual')
@@ -797,11 +806,16 @@ export default function SimpleEditor() {
             onUnstage={handleUnstage}
             onStageAll={handleStageAll}
             onToggleDiff={handleToggleDiffMode}
-            onOpenDiffForFile={(path) => { void handleOpenDiff(path) }}
+            onOpenDiffForFile={(path) => {
+              // Keep a branch baseline across file switches in diff mode.
+              if (diffState?.source === 'branch' && diffState.ref) void handleOpenDiff(path, 'branch', diffState.ref)
+              else void handleOpenDiff(path)
+            }}
             onCloseDiffView={() => setDiffState(null)}
             diffMode={diffMode}
             diffBaseSource={diffState?.source ?? null}
-            onChangeDiffBase={(src) => { if (diffState) void handleOpenDiff(diffState.filePath, src) }}
+            diffBaseRef={diffState?.source === 'branch' ? diffState.ref ?? null : null}
+            onChangeDiffBase={(src, ref) => { if (diffState) void handleOpenDiff(diffState.filePath, src, ref) }}
             onRestore={handleOpenRestore}
             stageDisabled={stageDisabled}
             unstageDisabled={unstageDisabled}
