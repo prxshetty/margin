@@ -919,40 +919,67 @@ class FileStorageService:
 
         results = []
         workspace_key = str(self.workspace_dir.resolve())
-        for f in files:
-            if len(results) >= 50:
-                break
-            path_match = q in f["path"].lower()
-            snippet = None
-            line_no = None
-            match_count = 0
-            content = ""
-            lowered = ""
+        # Prune cache entries for files no longer listed (deletes/renames).
+        listed = {(workspace_key, f["path"]) for f in files}
+        for key in [k for k in self._search_cache if k[0] == workspace_key and k not in listed]:
+            del self._search_cache[key]
+        max_cache_bytes = getattr(self, "_search_cache_max_bytes", 32_000_000)
+
+        def _content_for(f):
+            """(content, lowered) for a listed file, via the mtime cache.
+
+            Oversize files (>1 MB) skip the content scan (name/path matches
+            only); missing files fall back to the git/shadow baseline,
+            uncached.
+            """
             try:
                 st = self._safe_resolve(f["path"]).stat()
             except Exception:
                 st = None
             if st is not None and st.st_size <= 1_000_000:
                 cache_key = (workspace_key, f["path"])
-                cached = self._search_cache.get(cache_key)
+                cached = self._search_cache.pop(cache_key, None)
                 if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
-                    content, lowered = cached[2], cached[3]
-                else:
-                    try:
-                        content = self.read_input_file(f["path"])
-                    except Exception:
-                        content = ""
-                    lowered = content.lower()
-                    self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
-            elif st is None:
-                # Missing/deleted on disk: read_input_file falls back to the
-                # git/shadow baseline; search that uncached.
+                    self._search_cache[cache_key] = cached  # mark recent
+                    return cached[2], cached[3]
                 try:
                     content = self.read_input_file(f["path"])
                 except Exception:
                     content = ""
                 lowered = content.lower()
-            # else: oversize file — name/path matches only, no content scan.
+                self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
+                total = sum(len(v[2]) + len(v[3]) for v in self._search_cache.values())
+                while total > max_cache_bytes and len(self._search_cache) > 1:
+                    oldest_key = next(iter(self._search_cache))
+                    if oldest_key == cache_key:
+                        break
+                    old = self._search_cache.pop(oldest_key)
+                    total -= len(old[2]) + len(old[3])
+                return content, lowered
+            if st is None:
+                try:
+                    content = self.read_input_file(f["path"])
+                except Exception:
+                    content = ""
+                return content, content.lower()
+            return "", ""
+
+        # Two groups preserve the name-first ranking without an early exit
+        # dropping later name matches: name matches are always collected
+        # (reading content only for a snippet), content reads stop once
+        # 50 total results exist.
+        name_results = []
+        content_results = []
+        for f in files:
+            path_match = q in f["path"].lower()
+            if path_match and len(name_results) >= 50:
+                continue
+            if not path_match and len(name_results) + len(content_results) >= 50:
+                continue
+            snippet = None
+            line_no = None
+            match_count = 0
+            content, lowered = _content_for(f)
             if lowered:
                 for idx, (line, lline) in enumerate(zip(content.splitlines(), lowered.splitlines()), start=1):
                     count = lline.count(q)
@@ -963,21 +990,28 @@ class FileStorageService:
                             pos = text.lower().find(q)
                             start = max(0, pos - 60)
                             end = min(len(text), pos + len(q) + 80)
-                            snippet = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
+                            snippet = ("\u2026" if start > 0 else "") + text[start:end] + ("\u2026" if end < len(text) else "")
                             line_no = idx
-            if not path_match and match_count == 0:
-                continue
-            results.append({
-                "name": f["name"],
-                "path": f["path"],
-                "match_type": "both" if path_match and match_count else "name" if path_match else "content",
-                "snippet": snippet,
-                "line": line_no,
-                "match_count": match_count,
-            })
+            if path_match:
+                name_results.append({
+                    "name": f["name"],
+                    "path": f["path"],
+                    "match_type": "both" if match_count else "name",
+                    "snippet": snippet,
+                    "line": line_no,
+                    "match_count": match_count,
+                })
+            elif match_count:
+                content_results.append({
+                    "name": f["name"],
+                    "path": f["path"],
+                    "match_type": "content",
+                    "snippet": snippet,
+                    "line": line_no,
+                    "match_count": match_count,
+                })
 
-        results.sort(key=lambda r: (0 if r["match_type"] in ("name", "both") else 1, r["path"].lower()))
-        return {"query": (query or "").strip(), "folders": folders[:30], "files": results[:50]}
+        return {"query": (query or "").strip(), "folders": folders[:30], "files": (name_results + content_results)[:50]}
 
     def _safe_resolve(self, path: str) -> Path:
         """Resolve a posix-style relative path to an absolute Path safely."""
@@ -1044,7 +1078,6 @@ class FileStorageService:
         if target_path.exists():
             raise FileExistsError(f"File already exists: {folder + '/' if folder else ''}{name}")
 
-        self._search_cache.clear()
         _write_text_lf(target_path, content or "")
         rel_path = f"{folder}/{name}" if folder else name  # always posix-style
 
@@ -1054,7 +1087,6 @@ class FileStorageService:
         target_path = self._safe_resolve(path)
         if not target_path.exists():
             raise FileNotFoundError(f"File not found: {path}")
-        self._search_cache.clear()
         _write_text_lf(target_path, content or "")
         return True
 
@@ -1068,7 +1100,6 @@ class FileStorageService:
         workspace_root = self.workspace_dir.resolve()
         rel_path = _posix_rel(full_path, workspace_root)
 
-        self._search_cache.clear()
         deleted_via_git = False
         if self.is_git_repo():
             if git_service.is_git_tracked(self.workspace_dir, rel_path):
@@ -1225,7 +1256,6 @@ class FileStorageService:
                 "path": _posix_rel(old_path, self.workspace_dir.resolve()),
             }
 
-        self._search_cache.clear()
         new_path = old_path.with_name(new_name)
         if new_path.exists():
             raise FileExistsError(f"Folder already exists: {_posix_rel(new_path, self.workspace_dir.resolve())}")
@@ -1238,7 +1268,6 @@ class FileStorageService:
 
     def delete_folder(self, path: str) -> bool:
         """Recursively delete a workspace folder and everything inside it."""
-        self._search_cache.clear()
         full_path = self._safe_resolve(path)
         if not full_path.exists() or not full_path.is_dir():
             raise FileNotFoundError(f"Folder not found: {path}")

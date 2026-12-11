@@ -86,6 +86,43 @@ def test_search_caps_results_at_50(workspace):
     assert len(res.json()["files"]) == 50
 
 
+def test_search_name_match_ranks_first_despite_earlier_content_matches(workspace):
+    for i in range(50):
+        (workspace / "chapters" / f"a{i:02d}.md").write_text("needle in content\n", encoding="utf-8")
+    (workspace / "chapters" / "zz-needle.md").write_text("nothing here\n", encoding="utf-8")
+
+    res = client.get("/api/workspace/search", params={"q": "needle"})
+
+    files = res.json()["files"]
+    assert len(files) == 50
+    assert files[0]["path"] == "chapters/zz-needle.md"
+    assert files[0]["match_type"] == "name"
+
+
+def test_search_cache_bounded_pruned_and_survives_unrelated_save(workspace):
+    storage._search_cache_max_bytes = 2_000
+    try:
+        for i in range(10):
+            (workspace / "chapters" / f"c{i}.md").write_text("needle " * 30 + "\n", encoding="utf-8")
+        res = client.get("/api/workspace/search", params={"q": "needle"})
+        assert res.status_code == 200, res.text
+
+        total = sum(len(v[2]) + len(v[3]) for v in storage._search_cache.values())
+        assert total <= 2_000
+
+        # An unrelated save (autosave path) must not clear the whole cache.
+        keys_before = set(storage._search_cache)
+        storage.update_input_file("chapters/chapter-1.md", "# Chapter 1\nchanged\n")
+        assert keys_before & set(storage._search_cache)
+
+        # Deleted files are pruned on the next search.
+        (workspace / "chapters" / "c1.md").unlink()
+        client.get("/api/workspace/search", params={"q": "needle"})
+        assert not any(k[1].endswith("c1.md") for k in storage._search_cache)
+    finally:
+        del storage._search_cache_max_bytes
+
+
 def test_search_empty_query_returns_no_results(workspace):
     res = client.get("/api/workspace/search", params={"q": "  "})
 
