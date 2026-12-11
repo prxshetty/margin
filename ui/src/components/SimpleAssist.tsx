@@ -1656,7 +1656,7 @@ export function SimpleAssist() {
   return (
     <div ref={containerRef} className="flex flex-col w-full h-full select-none animate-fade-in">
       {/* Header: tokens on left, actions on right */}
-      <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--border-sidebar)] select-none shrink-0 w-full animate-fade-in">
+      <div className="flex items-center justify-between gap-1.5 pb-1.5 select-none shrink-0 w-full animate-fade-in">
         {/* Header Title */}
         <div className="text-[12px] font-medium text-[var(--text-heading)] font-serif pl-1">
         </div>
