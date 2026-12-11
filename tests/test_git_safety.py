@@ -98,6 +98,16 @@ def test_commit_all_scoped_to_workspace_subdir(parent_repo):
     assert staged == ["outside.md"]
 
 
+def test_leading_colon_names_rejected(parent_repo):
+    res = client.post("/api/workspace/files", json={"folder": "", "name": ":colon.md", "content": "x\n"})
+    assert res.status_code == 400, res.text
+
+    res = client.patch(
+        "/api/workspace/files/ch1.md", json={"name": ":colon.md"}
+    )
+    assert res.status_code == 400, res.text
+
+
 def test_commit_all_nothing_to_commit_is_friendly(parent_repo):
     res = client.post("/api/workspace/commit-all", json={"message": "empty"})
 

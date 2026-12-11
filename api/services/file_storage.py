@@ -1012,7 +1012,7 @@ class FileStorageService:
             raise ValueError("File name is required")
         if not name.lower().endswith(".md"):
             name = f"{name}.md"
-        if "/" in name or "\\" in name or name.startswith(".") or ".." in name or "\n" in name or "\r" in name:
+        if "/" in name or "\\" in name or name.startswith(".") or name.startswith(":") or ".." in name or "\n" in name or "\r" in name:
             raise ValueError("Invalid file name")
 
         target_dir = (self.workspace_dir / folder).resolve()
