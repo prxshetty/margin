@@ -867,6 +867,70 @@ class FileStorageService:
         files.sort(key=lambda f: f["path"])
         return files
 
+    def search_workspace(self, query: str) -> Dict[str, Any]:
+        """Case-insensitive substring search over folder names, file paths, and file content.
+
+        Returns folder matches plus file matches (name, content, or both), each
+        content match carrying the first matching line as a snippet.
+        """
+        q = (query or "").strip().lower()
+        if not q:
+            return {"query": "", "folders": [], "files": []}
+
+        files = self.list_input_files()
+
+        folder_paths: set = set()
+        for f in files:
+            parts = Path(f["path"]).parts[:-1]
+            for i in range(len(parts)):
+                folder_paths.add("/".join(parts[: i + 1]))
+        if self.workspace_dir.exists():
+            for root, dirs, _names in os.walk(self.workspace_dir):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d != "outputs"]
+                for d in dirs:
+                    folder_paths.add(_posix_rel(Path(root) / d, self.workspace_dir))
+
+        folders = [
+            {"name": Path(p).name, "path": p}
+            for p in sorted(folder_paths)
+            if q in Path(p).name.lower() or q in p.lower()
+        ]
+
+        results = []
+        for f in files:
+            path_match = q in f["path"].lower()
+            snippet = None
+            line_no = None
+            match_count = 0
+            try:
+                content = self.read_input_file(f["path"])
+            except Exception:
+                content = ""
+            for idx, line in enumerate(content.splitlines(), start=1):
+                count = line.lower().count(q)
+                if count:
+                    match_count += count
+                    if snippet is None:
+                        text = line.strip()
+                        pos = text.lower().find(q)
+                        start = max(0, pos - 60)
+                        end = min(len(text), pos + len(q) + 80)
+                        snippet = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
+                        line_no = idx
+            if not path_match and match_count == 0:
+                continue
+            results.append({
+                "name": f["name"],
+                "path": f["path"],
+                "match_type": "both" if path_match and match_count else "name" if path_match else "content",
+                "snippet": snippet,
+                "line": line_no,
+                "match_count": match_count,
+            })
+
+        results.sort(key=lambda r: (0 if r["match_type"] in ("name", "both") else 1, r["path"].lower()))
+        return {"query": (query or "").strip(), "folders": folders[:30], "files": results[:50]}
+
     def _safe_resolve(self, path: str) -> Path:
         """Resolve a posix-style relative path to an absolute Path safely."""
         full_path = (self.workspace_dir / Path(path)).resolve()
