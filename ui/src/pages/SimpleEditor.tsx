@@ -574,9 +574,12 @@ export default function SimpleEditor() {
     const store = useEditorStore.getState()
     const path = targetPath ?? store.currentFilePath
     if (!path) return
-    // Never render one file's baseline against another file's text: drop any
-    // stale diff for a different file before the async probe below.
-    setDiffState((prev) => (prev && prev.filePath !== path ? null : prev))
+    // Never render one file's baseline against another file's text: swap the
+    // stale diff for this file before the async probe below, but keep the
+    // chosen baseline (source/ref) so the baseline dropdown doesn't unmount
+    // and pop back in on every file switch. The loading state below
+    // overwrites baseContent in the same tick.
+    setDiffState((prev) => (prev && prev.filePath !== path ? { ...prev, filePath: path } : prev))
     const docContent = path === store.currentFilePath ? store.content : ''
     const pending = store.aiPendingEdit && store.aiPendingEdit.filePath === path
       ? store.aiPendingEdit.previousContent
@@ -604,7 +607,17 @@ export default function SimpleEditor() {
 
     // Mount the pane for this file immediately (plain text while loading) so
     // switching files in diff mode never flashes back to the editor surface.
-    setDiffState({ filePath: path, baseContent: docContent, label: 'Loading…', source: null, loading: true })
+    // Keep the previous baseline selection visible during the probe (or show
+    // the usual 'index' default optimistically on first toggle) so the
+    // baseline dropdown stays mounted instead of flickering out and back.
+    setDiffState((prev) => ({
+      filePath: path,
+      baseContent: docContent,
+      label: 'Loading…',
+      source: prev?.source ?? (isGitWorkspace ? 'index' : null),
+      ref: prev?.ref ?? null,
+      loading: true,
+    }))
     const clearLoading = () =>
       setDiffState((prev) => (prev?.loading && prev.filePath === path ? null : prev))
 

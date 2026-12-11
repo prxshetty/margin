@@ -451,7 +451,7 @@ export function FileSidebar({
   const initialLoadDone = useRef(false)
 
   const [showCreateMenu, setShowCreateMenu] = useState(false)
-  const [showBranchMenu, setShowBranchMenu] = useState(false)
+  const [showBaselineMenu, setShowBaselineMenu] = useState(false)
   const [branches, setBranches] = useState<string[]>([])
   const [showStageMenu, setShowStageMenu] = useState(false)
   const stageMenuRef = useRef<HTMLDivElement>(null)
@@ -1433,7 +1433,7 @@ export function FileSidebar({
             <button
               data-testid="diff-toggle"
               onClick={() => {
-                setShowBranchMenu(false)
+                setShowBaselineMenu(false)
                 void onToggleDiff?.()
               }}
               aria-label="Toggle diff mode"
@@ -1459,108 +1459,103 @@ export function FileSidebar({
       </div>
 
       {/* Workspace search: one line under the header; the right-hand icon
-          becomes a spinner while a search is running. */}
+          becomes a spinner while a search is running. In diff mode the same
+          line carries the baseline dropdown (active baseline as its label) —
+          no extra row and no header button popping in. */}
       {workspaceDir && (
-        <div className="relative shrink-0 -mt-1.5">
-          <input
-            data-testid="workspace-search"
-            value={searchQuery}
-            onChange={(e) => {
-              const value = e.target.value
-              setSearchQuery(value)
-              if (!value.trim()) {
-                setSearchResults(null)
-                setSearchLoading(false)
-              } else {
-                setSearchLoading(true)
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setSearchQuery('')
-                setSearchResults(null)
-                setSearchLoading(false)
-              }
-            }}
-            placeholder="Search files and content…"
-            aria-label="Search workspace"
-            className="w-full h-7 rounded-[14px] bg-[var(--border-sidebar)]/40 border border-transparent pl-3 pr-8 text-[11px] font-sans text-[var(--text)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--border-sidebar)] focus:bg-[var(--border-sidebar)]/60 transition-colors"
-          />
-          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none" aria-hidden="true">
-            {searchLoading ? (
-              <Loader className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
-            ) : (
-              <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
-            )}
-          </span>
-        </div>
-      )}
-
-      {/* Diff baseline pill: only in diff mode (Git workspaces). Picking a
-          segment swaps the baseline in place — no menu, no layout shift in
-          the header. The Branch segment opens the branch list. */}
-      {diffMode && isGitWorkspace && diffBaseSource && workspaceDir && (
-        <div className="relative flex items-center gap-1.5 shrink-0 -mt-1.5">
-          <span className="text-[10px] text-[var(--text-muted)]">vs</span>
-          <span className="flex items-center rounded-full bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Diff baseline">
-            {([['head', 'HEAD'], ['index', 'Staged']] as const).map(([src, label]) => (
+        <div className="flex items-center gap-2 shrink-0 -mt-1.5">
+          <div className="relative flex-1 min-w-0">
+            <input
+              data-testid="workspace-search"
+              value={searchQuery}
+              onChange={(e) => {
+                const value = e.target.value
+                setSearchQuery(value)
+                if (!value.trim()) {
+                  setSearchResults(null)
+                  setSearchLoading(false)
+                } else {
+                  setSearchLoading(true)
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('')
+                  setSearchResults(null)
+                  setSearchLoading(false)
+                }
+              }}
+              placeholder="Search files and content…"
+              aria-label="Search workspace"
+              className="w-full h-7 rounded-[14px] bg-[var(--border-sidebar)]/40 border border-transparent pl-3 pr-8 text-[11px] font-sans text-[var(--text)] placeholder:text-[var(--text-secondary)] outline-none focus:border-[var(--border-sidebar)] focus:bg-[var(--border-sidebar)]/60 transition-colors"
+            />
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] pointer-events-none" aria-hidden="true">
+              {searchLoading ? (
+                <Loader className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+            </span>
+          </div>
+          {diffMode && isGitWorkspace && diffBaseSource && (
+            <div className="relative flex items-center shrink-0">
               <button
-                key={src}
-                aria-pressed={diffBaseSource === src}
-                onClick={() => {
-                  setShowBranchMenu(false)
-                  onChangeDiffBase?.(src)
-                }}
-                className={`h-6 px-2.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
-                  diffBaseSource === src
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                  }`}
+                aria-haspopup="menu"
+                aria-expanded={showBaselineMenu}
+                aria-label="Diff baseline"
+                onClick={() => setShowBaselineMenu((open) => !open)}
+                className="flex items-center gap-1 h-7 px-2 rounded-full bg-[var(--border-sidebar)]/50 text-[10px] font-medium text-[var(--text)] hover:bg-[var(--border-sidebar)]/70 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
               >
-                {label}
-              </button>
-            ))}
-            {branches.length > 0 && (
-              <button
-                aria-pressed={diffBaseSource === 'branch'}
-                aria-expanded={showBranchMenu}
-                aria-label="Compare against a branch"
-                onClick={() => setShowBranchMenu((open) => !open)}
-                className={`flex items-center gap-1 h-6 px-2.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
-                  diffBaseSource === 'branch'
-                    ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
-                  }`}
-              >
-                <span className="max-w-[90px] truncate">
-                  {diffBaseSource === 'branch' && diffBaseRef ? diffBaseRef : 'Branch'}
+                <span className="max-w-[110px] truncate">
+                  {diffBaseSource === 'branch' && diffBaseRef ? diffBaseRef : diffBaseSource === 'head' ? 'HEAD' : 'Staged'}
                 </span>
-                <ChevronDown className={`w-3 h-3 shrink-0 transition-transform duration-150 ${showBranchMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+                <ChevronDown className={`w-3 h-3 shrink-0 text-[var(--text-secondary)] transition-transform duration-150 ${showBaselineMenu ? 'rotate-180' : ''}`} strokeWidth={1.75} />
               </button>
-            )}
-          </span>
-          {showBranchMenu && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setShowBranchMenu(false)} />
-              <div className="absolute left-0 top-full mt-1.5 z-50 w-48 max-h-56 overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
-                {branches.map((branch) => (
-                  <button
-                    key={branch}
-                    onClick={() => {
-                      onChangeDiffBase?.('branch', branch)
-                      setShowBranchMenu(false)
-                    }}
-                    aria-pressed={diffBaseSource === 'branch' && diffBaseRef === branch}
-                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
-                  >
-                    <span className="flex-1 min-w-0 truncate">{branch}</span>
-                    {diffBaseSource === 'branch' && diffBaseRef === branch && (
-                      <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />
+              {showBaselineMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowBaselineMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-44 max-h-56 overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5" role="menu" aria-label="Diff baseline">
+                    {([['head', 'HEAD'], ['index', 'Staged']] as const).map(([src, label]) => (
+                      <button
+                        key={src}
+                        role="menuitemradio"
+                        aria-checked={diffBaseSource === src}
+                        onClick={() => {
+                          onChangeDiffBase?.(src)
+                          setShowBaselineMenu(false)
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                      >
+                        <span className="flex-1 min-w-0 truncate">{label}</span>
+                        {diffBaseSource === src && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
+                      </button>
+                    ))}
+                    {branches.length > 0 && (
+                      <>
+                        <div className="h-px bg-[var(--border-sidebar)]/60 my-0.5" />
+                        {branches.map((branch) => (
+                          <button
+                            key={branch}
+                            role="menuitemradio"
+                            aria-checked={diffBaseSource === 'branch' && diffBaseRef === branch}
+                            onClick={() => {
+                              onChangeDiffBase?.('branch', branch)
+                              setShowBaselineMenu(false)
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                          >
+                            <span className="flex-1 min-w-0 truncate">{branch}</span>
+                            {diffBaseSource === 'branch' && diffBaseRef === branch && (
+                              <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />
+                            )}
+                          </button>
+                        ))}
+                      </>
                     )}
-                  </button>
-                ))}
-              </div>
-            </>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}
