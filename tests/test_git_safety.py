@@ -107,6 +107,10 @@ def test_leading_colon_names_rejected(parent_repo):
     )
     assert res.status_code == 400, res.text
 
+    # Folder segments are held to the same rule.
+    res = client.post("/api/workspace/files", json={"folder": ":bad", "name": "x.md", "content": "x\n"})
+    assert res.status_code == 400, res.text
+
 
 def test_commit_all_nothing_to_commit_is_friendly(parent_repo):
     res = client.post("/api/workspace/commit-all", json={"message": "empty"})

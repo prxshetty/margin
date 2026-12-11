@@ -223,6 +223,25 @@ def _posix_rel(path: Path, base: Path) -> str:
         raise
 
 
+def _validate_leaf_name(name: str, kind: str = "file") -> None:
+    """Reject leaf (file/folder) names that are unsafe or misparse in git.
+
+    Leading ``:`` would make ``:<path>`` rev specs ambiguous, leading ``.``
+    is a hidden/dotfile, and separators/newlines break path handling.
+    """
+    if (
+        not name
+        or "/" in name
+        or "\\" in name
+        or name.startswith(".")
+        or name.startswith(":")
+        or ".." in name
+        or "\n" in name
+        or "\r" in name
+    ):
+        raise ValueError(f"Invalid {kind} name")
+
+
 def _parse_log_time(value: Any) -> Optional[datetime]:
     """Normalize a log timestamp to UTC; None when missing or unparsable."""
     try:
@@ -1004,7 +1023,7 @@ class FileStorageService:
     def create_input_file(self, folder: str, name: str, content: str = "") -> Dict[str, str]:
         folder = (folder or "").strip("/")
         # Empty folder == workspace root, which is a valid location.
-        if folder.startswith(".") or ".." in folder or folder.split("/")[0].lower() == "outputs":
+        if folder.startswith(".") or ".." in folder or folder.split("/")[0].lower() == "outputs" or any(part.startswith(":") for part in folder.split("/") if part):
             raise ValueError("Invalid folder name")
 
         name = (name or "").strip()
@@ -1012,8 +1031,7 @@ class FileStorageService:
             raise ValueError("File name is required")
         if not name.lower().endswith(".md"):
             name = f"{name}.md"
-        if "/" in name or "\\" in name or name.startswith(".") or name.startswith(":") or ".." in name or "\n" in name or "\r" in name:
-            raise ValueError("Invalid file name")
+        _validate_leaf_name(name)
 
         target_dir = (self.workspace_dir / folder).resolve()
         try:
@@ -1120,9 +1138,7 @@ class FileStorageService:
             raise ValueError("New file name is required")
         if not new_name.lower().endswith(".md"):
             new_name = f"{new_name}.md"
-        if "/" in new_name or "\\" in new_name or new_name.startswith(".") or new_name.startswith(":") or ".." in new_name or "\n" in new_name or "\r" in new_name:
-            raise ValueError("Invalid file name")
-        self._search_cache.clear()
+        _validate_leaf_name(new_name)
         if new_name == old_path.name:
             workspace_root = self.workspace_dir.resolve()
             old_rel = _posix_rel(old_path, workspace_root)
