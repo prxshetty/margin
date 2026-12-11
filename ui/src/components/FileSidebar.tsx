@@ -480,6 +480,7 @@ export function FileSidebar({
   const ctxMenuRef = useRef<HTMLDivElement>(null)
 
   const [fileToDelete, setFileToDelete] = useState<string | null>(null)
+  const [folderToDelete, setFolderToDelete] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const isCurrentFileDiffModified = useEditorStore((s) =>
     Boolean(
@@ -1127,20 +1128,24 @@ export function FileSidebar({
     isRenaming,
   }
 
-  const handleDeleteFolder = useCallback(async (folder: string) => {
+  const handleDeleteFolder = useCallback((folder: string) => {
     if (refuseWhileAiBusy()) return
+    setFolderToDelete(folder)
+  }, [])
+
+  const handleConfirmDeleteFolder = useCallback(async () => {
+    if (refuseWhileAiBusy()) return
+    if (!folderToDelete) return
+    const folder = folderToDelete
     const store = useEditorStore.getState()
     const inside = store.openedFiles.filter(
       (f) => f.path === folder || f.path.startsWith(`${folder}/`)
     )
-    const confirmed = window.confirm(
-      `Delete "${folder}"${inside.length > 0 ? ` and ${inside.length} file${inside.length > 1 ? 's' : ''} inside it` : ''}? This cannot be undone.`
-    )
-    if (!confirmed) return
-
+    setIsDeleting(true)
     try {
       const res = await fetch(`${API_BASE}/api/workspace/folders/${encodeURIComponent(folder)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        signal: AbortSignal.timeout(10000),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -1154,11 +1159,16 @@ export function FileSidebar({
       if (current && (current === folder || current.startsWith(`${folder}/`))) {
         setContent('')
         setCurrentFilePath(null)
+        setDiffBaseContent(null)
       }
+      setFolderToDelete(null)
+      refreshWorkspaceStatus(true)
     } catch (err) {
       toast.error(`Failed to delete folder: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsDeleting(false)
     }
-  }, [removeFile, setContent, setCurrentFilePath])
+  }, [folderToDelete, removeFile, setContent, setCurrentFilePath, setDiffBaseContent])
 
   const rootFiles = sidebarFiles.filter((f) => !f.path.includes('/'))
   const currentStatus = currentFilePath ? fileStatusMap[currentFilePath] : undefined
@@ -1770,10 +1780,27 @@ export function FileSidebar({
         )
       })()}
 
+      {folderToDelete && (() => {
+        const inside = openedFiles.filter(
+          (f) => f.path === folderToDelete || f.path.startsWith(`${folderToDelete}/`)
+        )
+        return (
+          <DeleteConfirmModal
+            isOpen={Boolean(folderToDelete)}
+            onClose={() => setFolderToDelete(null)}
+            onConfirm={handleConfirmDeleteFolder}
+            fileName={folderToDelete.split('/').pop() || folderToDelete}
+            description={`Delete "${folderToDelete}"${inside.length > 0 ? ` and ${inside.length} file${inside.length > 1 ? 's' : ''} inside it` : ''}? This cannot be undone.`}
+            isGitWorkspace={isGitWorkspace}
+            isDeleting={isDeleting}
+          />
+        )
+      })()}
+
       {/* File-scoped Git actions. Native sidebar chrome: a plain bordered row,
           shown only when there is an active document in the editor. */}
       {currentFilePath && (
-        <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-[var(--border-sidebar)] bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
+        <div className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
           <div className="grid grid-cols-3 gap-1.5">
             <div ref={stageMenuRef} className="relative flex min-w-0 gap-0.5">
             <button
