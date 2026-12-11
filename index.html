@@ -1,561 +1,805 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="en" data-type="software" data-radius="round" data-buttons="pill" data-motion>
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>margin — Local-first AI writing studio</title>
-  <meta name="description"
-    content="margin is a local-first AI writing studio where your manuscript, characters, and style guides are the context. Bring any endpoint or your own agent subscription — every change lands as a diff you accept or reject.">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>margin: AI writing studio for novelists</title>
+<meta name="description" content="A local-first writing studio where your manuscript, characters and style guides are the context, every AI edit arrives as a diff you accept or reject, and any model or agent harness can drive it.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="margin: AI writing studio for novelists">
+<meta property="og:description" content="Local-first AI writing studio for long-form work. Your context, your models, every edit as a diff.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/logo.png" type="image/png">
+<meta name="theme-color" content="#111111">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<!-- <link rel="canonical" href="https://margin.example/"> -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=SUSE:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/doc/fragment.css">
+<link rel="stylesheet" href="assets/ui/chat/fragment.css">
+<link rel="stylesheet" href="assets/ui/diff-review/fragment.css">
+<link rel="stylesheet" href="assets/ui/files/fragment.css">
+<link rel="stylesheet" href="assets/ui/search/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<style>
+:root {
+  --p-bg: #111111; --p-surface: #1c1c1c; --p-ink: #f2f2f2; --p-muted: #8f8f8f;
+  --p-accent: #a08672; --p-accent-ink: #111111; --p-action: #a08672; --p-action-ink: #111111;
+  --p-inv-bg: #f2f2f2; --p-inv-surface: #e0e0e0; --p-inv-ink: #111111; --p-inv-muted: #5c5c5c;
+  --p-inv-accent: #a08672; --p-inv-accent-ink: #111111; --p-inv-action: #a08672; --p-inv-action-ink: #111111;
+  --font-display: "SUSE", system-ui, sans-serif;
+  --font-text: "SUSE", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+}
 
-  <!-- SEO & Social Meta -->
-  <meta property="og:title" content="margin — Local-first AI writing studio">
-  <meta property="og:description"
-    content="Local-first AI writing workspace for Markdown. Automatic context, diff review, and your choice of endpoint or agent harness.">
-  <meta property="og:type" content="website">
+/* ---- the hero's collage pieces (inside the visual, so page CSS) ---- */
+.hero--triptych .ly-collage { container-type: inline-size; }
+@media (max-width: 639px) { .ly-piece.pc-ui, .ly-piece.pc-diff { display: none; } }
+.ly-collage .ly-piece { box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 22px 48px -22px rgb(0 0 0 / .7); border: 1px solid color-mix(in oklab, var(--ink) 8%, transparent); }
+.pc-shot { padding: 0; background: #0c0c0c; }
+.pc-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pc-ui { background: var(--surface); color: var(--ink); padding: 3cqw 3.2cqw; display: grid; align-content: start; gap: 1.4cqw; font: 400 max(13px, 1.9cqw)/1.4 var(--font-text); }
+.pc-ui__head { display: flex; align-items: center; gap: 1.2cqw; font-weight: 500; color: var(--ink); }
+.pc-ui__dot { width: 2.2cqw; height: 2.2cqw; border-radius: 50%; background: var(--accent); flex: none; }
+.pc-ui__label { font-size: max(13px, 1.6cqw); color: var(--muted); letter-spacing: .01em; }
+.pc-ui__q { border: 1px solid color-mix(in oklab, var(--ink) 14%, transparent); border-radius: 1.2cqw; padding: 1.4cqw 1.8cqw; color: var(--ink); }
+.pc-ui__a { background: color-mix(in oklab, var(--ink) 7%, transparent); border-radius: 1.2cqw; padding: 1.4cqw 1.8cqw; color: var(--ink); }
+.pc-ui__a b { font-weight: 500; color: var(--accent); }
+.pc-ui__row { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5cqw; padding-top: 1.1cqw; border-top: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); }
+.pc-ui__row em { font-style: normal; color: var(--muted); font-family: var(--font-mono); font-size: max(13px, 1.5cqw); }
+.pc-ui__tag { display: inline-flex; align-items: center; gap: 1cqw; width: fit-content; border: 1px solid color-mix(in oklab, var(--ink) 16%, transparent); border-radius: 99px; padding: .8cqw 1.6cqw; font-size: max(13px, 1.6cqw); color: var(--ink); }
+.pc-ui__tag::before { content: ""; width: 1.2cqw; height: 1.2cqw; border-radius: 50%; background: var(--accent); }
+.pc-diff { font-family: var(--font-mono); font-size: max(13px, 1.7cqw); line-height: 1.5; }
+.pc-diff .del { color: #e08c84; }
+.pc-diff .add { color: #8fbd91; }
+.pc-diff .ctx { color: var(--muted); }
+.pc-diff .lbl { display: flex; justify-content: space-between; color: var(--muted); font-family: var(--font-text); font-size: max(13px, 1.6cqw); padding-bottom: .8cqw; border-bottom: 1px solid color-mix(in oklab, var(--ink) 12%, transparent); }
+.pc-diff .act { justify-self: end; font-family: var(--font-text); background: var(--accent); color: var(--accent-ink); border-radius: .9cqw; padding: .7cqw 1.6cqw; font-size: max(13px, 1.6cqw); font-weight: 500; }
+@media (max-width: 639px) { .pc-ui .pc-ui__extra { display: none; } }
 
-  <!-- Fonts: Instrument Serif + Geist + JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@100..900&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap"
-    rel="stylesheet">
+/* ---- the hero: no separate CTA, the words and the collage take the room ---- */
+.hero-notice--proof { color: var(--muted); }
+.hero--triptych .hero__grid > :first-child { grid-column: 1 / span 5; align-self: start; }
+.hero--triptych .ly-collage { grid-column: 6 / span 7; }
+@media (min-width: 640px) and (max-width: 1023px) {
+  .hero--triptych .hero__grid { display: flex; flex-direction: column; gap: var(--s-6); }
+  .hero--triptych .hero__grid > :first-child { align-self: stretch; }
+  .hero--triptych .ly-collage { flex: 1 1 0; min-height: 320px; margin-block: 0; }
+}
 
-  <!-- Stylesheets -->
-  <link rel="stylesheet" href="assets/style.css">
-  <link rel="icon" type="image/png" href="assets/logo.png">
+/* ---- the app frame ---- */
+.app.ui { display: grid; grid-template-columns: minmax(0, 20fr) minmax(0, 80fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); height: clamp(456px, calc((100svh - 370px) * 1.2), 648px); }
+@media (max-width: 1023px) { .app.ui { height: 640px; } }
+@media (max-width: 639px) { .app.ui { height: 560px; } }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+
+/* the file sidebar: workspace switcher over a tree, as the app opens */
+.app-files { display: flex; flex-direction: column; height: 100%; background: transparent; }
+.app-files__head { display: flex; align-items: center; gap: 2px; flex: none; height: 40px; padding: 0 8px 0 10px; border-bottom: 1px solid var(--u-line); }
+.app-files__ws { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1; color: var(--u-text-2); font-size: 13px; font-weight: 500; }
+.app-files__ws span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-files__ws .ui-icon { width: 12px; height: 12px; opacity: .7; }
+.app-files__act { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 5px; color: var(--u-muted); }
+.app-files__act .ui-icon { width: 14px; height: 14px; }
+.app-tree { display: flex; flex-direction: column; min-height: 0; padding: 8px 6px; overflow: hidden; }
+.app-tree__row { display: flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--u-muted); font-size: 13px; line-height: 1; white-space: nowrap; }
+.app-tree__row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.app-tree__row .ui-icon { width: 14px; height: 14px; flex: none; }
+.app-tree__row--folder { color: var(--u-text-2); font-weight: 500; }
+.app-tree__row--file { padding-left: 26px; }
+.app-tree__row.is-on { background: var(--u-fill-2); color: var(--u-ink); }
+.app-tree__chev { width: 10px !important; height: 10px !important; }
+
+/* the open pane: the editor card beside the assist, both inside the window */
+/* the window reads as 20 / 60 / 20: file tree, editor, assist */
+.app-open { display: grid; grid-template-columns: minmax(0, 3fr) minmax(208px, 1fr); gap: 10px; height: 100%; min-height: 0; padding: 10px; }
+.app-editor { position: relative; display: flex; min-width: 0; min-height: 0; overflow: hidden; background: var(--u-surface); border: 1px solid var(--u-border); border-radius: 14px; box-shadow: var(--u-shadow-sm); }
+.app-editor .ui-doc__page { flex: 1; min-width: 0; padding: 26px 30px 24px; border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; }
+.app-editor .ui-doc__title { margin: 0 0 12px; font-size: 21px; line-height: 1.25; }
+.app-editor .ui-doc__text { color: var(--u-ink); line-height: 20px; }
+.app-stats { position: absolute; right: 12px; bottom: 10px; padding: 3px 8px; border: 1px solid var(--u-line); border-radius: 6px; background: color-mix(in oklab, var(--u-surface) 84%, transparent); font-size: 11px; line-height: 1.4; color: var(--u-muted); backdrop-filter: blur(2px); }
+.app-diff { padding: 0 2px; margin: 0 -2px; border-radius: 2px; border-left: 2px solid var(--u-accent); background: var(--u-tint); }
+
+/* the assist panel: header actions, the empty state, the prompt card */
+.app-assist { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: transparent; }
+.app-assist__head { display: flex; align-items: center; justify-content: flex-end; gap: 2px; flex: none; height: 40px; padding: 0 2px; border-bottom: 1px solid var(--u-line); }
+.app-assist__btn { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--u-muted); }
+.app-assist__btn .ui-icon { width: 14px; height: 14px; }
+.app-assist__body { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 0; padding: 16px 10px; overflow: hidden; text-align: center; }
+.app-assist__mark { font-size: 20px; font-weight: 500; letter-spacing: -.02em; color: var(--u-ink); }
+.app-assist__tag { max-width: 22ch; font-size: 11px; line-height: 1.5; color: var(--u-muted); }
+.app-assist__tips { display: flex; flex-direction: column; gap: 6px; width: 100%; max-width: 230px; text-align: left; }
+.app-assist__tip { display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border: 1px solid var(--u-line); border-radius: 8px; background: var(--u-fill); font-size: 11px; line-height: 1.45; color: var(--u-text-2); }
+.app-assist__tip .ui-icon { width: 13px; height: 13px; margin-top: 1px; color: var(--u-muted); }
+.app-assist__tip b { font-weight: 600; color: var(--u-ink); }
+.app-assist__tip code { padding: 0 4px; border: 1px solid var(--u-line); border-radius: 3px; background: var(--u-bg); font-family: var(--ui-mono); font-size: 10px; color: var(--u-ink); }
+.app-assist__input { flex: none; margin: 2px; padding: 10px 10px 8px; border: 1px solid var(--u-border); border-radius: 14px; background: var(--u-surface); box-shadow: var(--u-shadow-sm); }
+.app-assist__ph { min-height: 40px; font-size: 12px; line-height: 1.5; color: var(--u-muted); }
+.app-assist__bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.app-assist__modes { display: flex; align-items: center; gap: 6px; color: var(--u-muted); }
+.app-assist__modes .ui-icon { width: 13px; height: 13px; }
+.app-assist__send { display: flex; align-items: center; gap: 6px; }
+.app-assist__pct { font-family: var(--ui-mono); font-size: 9px; color: var(--u-muted); }
+.app-assist__ring { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--u-line-2); border-top-color: var(--u-accent); }
+.app-assist__go { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--u-accent); color: var(--u-accent-ink); }
+.app-assist__go .ui-icon { width: 12px; height: 12px; stroke-width: 2.5; }
+
+@media (max-width: 1023px) {
+  /* the tree keeps going under the fade instead of ending mid-row */
+  .app > .app__pane--list::after { content: ""; position: absolute; inset: auto 0 0 0; height: 36px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  .app-open { grid-template-columns: minmax(0, 1fr) minmax(188px, 34%); }
+}
+@media (max-width: 639px) {
+  .app-open { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+  .app-assist { display: none; }
+  .app-editor .ui-doc__page { padding: 22px 22px 24px; }
+}
+
+/* ---- the writing-process moment: the frame takes the wider column and the source's own
+   16:10 shape, so the screen reads at its full size instead of a cropped 4:3 ---- */
+main #flow[data-moment="pinned-chapters"][data-moment].is-live > .mo-pc__grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+main #flow[data-moment="pinned-chapters"][data-moment].is-live .mo-pc__visuals { aspect-ratio: 16 / 10; }
+/* the demo plays the open step's part of the recording over that step's still */
+.mo-pc__video { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 360ms ease; pointer-events: none; }
+.mo-pc__video.is-playing, .mo-pc__video.is-done { opacity: 1; }
+#flow .mo-pc__replay { position: absolute; left: auto; top: auto; right: 16px; bottom: 16px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in oklab, var(--surface) 88%, transparent); color: var(--ink); font: 500 13px/1 var(--font-text); cursor: pointer; backdrop-filter: blur(6px); }
+#flow .mo-pc__replay:hover { background: var(--surface); }
+#flow .mo-pc__replay[hidden] { display: none; }
+#flow .mo-pc__replay svg { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .mo-pc__video { display: none; } }
+
+/* ---- feature cards ---- */
+#features .panel { --p-h: 336px; }
+/* the saved-drafts card: the list sits on the panel's floor, never under its clipped edge */
+#features .at-rise--notify { top: auto; bottom: 24px; }
+@media (max-width: 639px) { #features .at-rise--notify { bottom: 14px; } }
+@media (max-width: 639px) { #features .panel { --p-h: 180px; } }
+
+/* ---- install ---- */
+#install .panel { --p-h: 360px; }
+#install .install-facts { margin-top: var(--s-5); }
+#install .install-facts .rows__name { display: grid; gap: 2px; }
+#install .install-facts .rows__name small { font-weight: 400; color: var(--muted); font-size: var(--t-small); }
+
+/* ---- context ---- */
+#context .rows__name { display: grid; gap: 2px; }
+#context .rows__name small { font-weight: 400; color: var(--muted); font-size: var(--t-small); }
+#context .rows + p { margin-top: var(--s-5); }
+
+/* ---- footer ---- */
+.footer__lede { max-width: 32ch; }
+.close__row { display: flex; justify-content: flex-start; }
+.socials a { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; color: var(--ink); }
+.socials a:hover { color: var(--accent); }
+.models-icons, .models-mock, .install-phone { display: none; }
+@media (max-width: 639px) {
+  #models .frame { display: none; }
+  /* a phone: spread the head, the harness list and the mock over the screen so nothing is left as a gap */
+  #models .wrap { display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-6); }
+  .models-icons { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+  .models-icons > span { display: inline-flex; align-items: center; gap: var(--s-2); font-size: var(--t-small); color: var(--ink); }
+  .models-mock { display: block; }
+  #install .install-facts { display: none; }
+  #install .install-extra-rows { display: none; }
+  #install .panel { --p-h: 320px; }
+  .install-phone { display: block; }
+}
+.section-head > .link { justify-self: start; }
+#models .frame { --ratio: 34%; }
+@media (max-width: 639px) { #models .frame { --ratio: 92%; } }
+@media (max-width: 1023px) { .models-icons { display: flex; } }
+@media (min-width: 640px) and (max-width: 1023px) { .models-mock { display: block; margin-top: var(--s-6); } }
+@media (min-width: 640px) and (max-width: 1023px) { #models .frame { --ratio: 60%; } }
+/* the grounds' own min-height is shorter than a screen; these sections stay one screen */
+#product, #questions { min-height: 100svh; }
+@media (min-width: 1024px) and (max-width: 1279px) { #features .panel { --p-h: 220px; } }
+.close__word { font-size: clamp(54px, 12vw, 170px); line-height: 1; }
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/pinned-chapters/moment.js">
+<script src="assets/backgrounds/backgrounds.js"></script>
 </head>
-
 <body>
+<!-- type: software
+     palette lunar-grey-bronze · type suse · hero triptych · nav nav-mega · close close-word · footer footer-columns · rhythm dark-band · buttons solid · mark dots (the client's wordmark stands in)
+     moments: pinned-chapters in #flow (the three steps of a draft, one frame changing)
+     grounds: bg-dots on #product, bg-field on #questions -->
 
-  <header class="site-header home-header">
-    <div class="header-container">
-      <a href="index.html" class="logo-link header-reveal" style="transition-delay: 750ms;">
-        <img src="assets/logo.png" alt="margin logo" class="header-logo-img">
-      </a>
-      <nav class="header-nav header-reveal" style="transition-delay: 850ms;">
-        <a href="docs/" class="nav-link">Docs</a>
-        <a href="https://github.com/prxshetty/margin" class="btn btn-github-cta" target="_blank" rel="noopener">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round">
-            <path
-              d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
-          </svg>
-          GitHub
-        </a>
-      </nav>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><img src="assets/web/logo-white.png" alt="margin" width="120" height="48"></a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="docs/" target="_blank" rel="noopener">Docs <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Start</p>
+              <a href="docs/getting-started.md" target="_blank" rel="noopener">Getting started<span>Requirements and the first launch</span></a>
+              <a href="docs/ai-assist.md" target="_blank" rel="noopener">AI assist<span>Edit and chat modes</span></a>
+              <a href="docs/writing-guide.md" target="_blank" rel="noopener">Writing guide<span>Context, characters, prompts</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Configure</p>
+              <a href="docs/configuration/workspaces.md" target="_blank" rel="noopener">Workspaces<span>Profiles and project folders</span></a>
+              <a href="docs/configuration/endpoints.md" target="_blank" rel="noopener">Endpoints<span>Models, keys and providers</span></a>
+              <a href="docs/configuration/harnesses.md" target="_blank" rel="noopener">Harnesses<span>Your own agent subscription</span></a>
+              <a href="docs/configuration/prompts.md" target="_blank" rel="noopener">Prompts<span>The writer, planner and chat</span></a>
+            </div>
+            <a class="menu-card span-3 start-10" href="docs/" target="_blank" rel="noopener">
+              <div class="panel"><div class="stage stage--fade-br"><div class="at-corner">
+                <div class="ui ui-panel ui-search" data-ui="search">
+                  <div class="ui-search__field">
+                    <svg class="ui-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                    <span class="ui-search__q"><span data-search-q>harness</span><i class="ui-search__caret"></i></span>
+                    <kbd class="ui-search__kbd">Ctrl K</kbd>
+                  </div>
+                  <div class="ui-search__group">Docs</div>
+                  <ul class="ui-search__list" data-search-list>
+                    <li class="ui-search__row is-sel"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t"><b>Harness</b> setup: your subscription</span><span class="ui-search__m">MD</span></li>
+                    <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">Getting started: the first launch</span><span class="ui-search__m">MD</span></li>
+                    <li class="ui-search__row"><span class="ui-search__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-search__t">Prompts: writer and planner</span><span class="ui-search__m">MD</span></li>
+                  </ul>
+                  <div class="ui-search__foot"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>Enter</kbd> to open</span></div>
+                </div>
+              </div></div></div>
+              <span class="t-card">Search the docs</span>
+              <span class="t-small muted">Every page of the manual</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#models">Models</a></div>
+      <div class="nav__item"><a class="nav__link" href="#install">Install</a></div>
+      <div class="nav__item"><a class="nav__link" href="#questions">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="#install">Install margin</a>
     </div>
-  </header>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
 
-  <main>
-    <!-- Shared harness marks: single-color, inherit text color like the app -->
-    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-      <symbol id="mark-opencode" viewBox="0 0 32 40"><path fill-rule="evenodd" d="M0 0H32V40H0V0ZM8 8H24V32H8V8Z" /></symbol>
-      <symbol id="mark-claude" viewBox="0 0 256 257"><path d="m50.228 170.321 50.357-28.257.843-2.463-.843-1.361h-2.462l-8.426-.518-28.775-.778-24.952-1.037-24.175-1.296-6.092-1.297L0 125.796l.583-3.759 5.12-3.434 7.324.648 16.202 1.101 24.304 1.685 17.629 1.037 26.118 2.722h4.148l.583-1.685-1.426-1.037-1.101-1.037-25.147-17.045-27.22-18.017-14.258-10.37-7.713-5.25-3.888-4.925-1.685-10.758 7-7.713 9.397.649 2.398.648 9.527 7.323 20.35 15.75L94.817 91.9l3.889 3.24 1.555-1.102.195-.777-1.75-2.917-14.453-26.118-15.425-26.572-6.87-11.018-1.814-6.61c-.648-2.723-1.102-4.991-1.102-7.778l7.972-10.823L71.42 0l10.63 1.426 4.472 3.888 6.61 15.101 10.694 23.786 16.591 32.34 4.861 9.592 2.592 8.879.973 2.722h1.685v-1.556l1.36-18.211 2.528-22.36 2.463-28.776.843-8.1 4.018-9.722 7.971-5.25 6.222 2.981 5.12 7.324-.713 4.73-3.046 19.768-5.962 30.98-3.889 20.739h2.268l2.593-2.593 10.499-13.934 17.628-22.036 7.778-8.749 9.073-9.657 5.833-4.601h11.018l8.1 12.055-3.628 12.443-11.342 14.388-9.398 12.184-13.48 18.147-8.426 14.518.778 1.166 2.01-.194 30.46-6.481 16.462-2.982 19.637-3.37 8.88 4.148.971 4.213-3.5 8.62-20.998 5.184-24.628 4.926-36.682 8.685-.454.324.519.648 16.526 1.555 7.065.389h17.304l32.21 2.398 8.426 5.574 5.055 6.805-.843 5.184-12.962 6.611-17.498-4.148-40.83-9.721-14-3.5h-1.944v1.167l11.666 11.406 21.387 19.314 26.767 24.887 1.36 6.157-3.434 4.86-3.63-.518-23.526-17.693-9.073-7.972-20.545-17.304h-1.36v1.814l4.73 6.935 25.017 37.59 1.296 11.536-1.814 3.76-6.481 2.268-7.13-1.297-14.647-20.544-15.1-23.138-12.185-20.739-1.49.843-7.194 77.448-3.37 3.953-7.778 2.981-6.48-4.925-3.436-7.972 3.435-15.749 4.148-20.544 3.37-16.333 3.046-20.285 1.815-6.74-.13-.454-1.49.194-15.295 20.999-23.267 31.433-18.406 19.702-4.407 1.75-7.648-3.954.713-7.064 4.277-6.286 25.47-32.405 15.36-20.092 9.917-11.6-.065-1.686h-.583L44.07 198.125l-12.055 1.555-5.185-4.86.648-7.972 2.463-2.593 20.35-13.999-.064.065Z" /></symbol>
-      <symbol id="mark-codex" viewBox="0 0 256 260"><path d="M239.184 106.203a64.716 64.716 0 0 0-5.576-53.103C219.452 28.459 191 15.784 163.213 21.74A65.586 65.586 0 0 0 52.096 45.22a64.716 64.716 0 0 0-43.23 31.36c-14.31 24.602-11.061 55.634 8.033 76.74a64.665 64.665 0 0 0 5.525 53.102c14.174 24.65 42.644 37.324 70.446 31.36a64.72 64.72 0 0 0 48.754 21.744c28.481.025 53.714-18.361 62.414-45.481a64.767 64.767 0 0 0 43.229-31.36c14.137-24.558 10.875-55.423-8.083-76.483Zm-97.56 136.338a48.397 48.397 0 0 1-31.105-11.255l1.535-.87 51.67-29.825a8.595 8.595 0 0 0 4.247-7.367v-72.85l21.845 12.636c.218.111.37.32.409.563v60.367c-.056 26.818-21.783 48.545-48.601 48.601Zm-104.466-44.61a48.345 48.345 0 0 1-5.781-32.589l1.534.921 51.722 29.826a8.339 8.339 0 0 0 8.441 0l63.181-36.425v25.221a.87.87 0 0 1-.358.665l-52.335 30.184c-23.257 13.398-52.97 5.431-66.404-17.803ZM23.549 85.38a48.499 48.499 0 0 1 25.58-21.333v61.39a8.288 8.288 0 0 0 4.195 7.316l62.874 36.272-21.845 12.636a.819.819 0 0 1-.767 0L41.353 151.53c-23.211-13.454-31.171-43.144-17.804-66.405v.256Zm179.466 41.695-63.08-36.63L161.73 77.86a.819.819 0 0 1 .768 0l52.233 30.184a48.6 48.6 0 0 1-7.316 87.635v-61.391a8.544 8.544 0 0 0-4.4-7.213Zm21.742-32.69-1.535-.922-51.619-30.081a8.39 8.39 0 0 0-8.492 0L99.98 99.808V74.587a.716.716 0 0 1 .307-.665l52.233-30.133a48.652 48.652 0 0 1 72.236 50.391v.205ZM88.061 139.097l-21.845-12.585a.87.87 0 0 1-.41-.614V65.685a48.652 48.652 0 0 1 79.757-37.346l-1.535.87-51.67 29.825a8.595 8.595 0 0 0-4.246 7.367l-.051 72.697Zm11.868-25.58 28.138-16.217 28.188 16.218v32.434l-28.086 16.218-28.188-16.218-.052-32.434Z" /></symbol>
-    </svg>
-    <!-- Hero Section -->
-    <header class="hero-section">
-      <div class="hero-content">
-        <h1 class="hero-title hero-text-reveal" style="transition-delay: 400ms;">SillyTavern for storytellers.</h1>
-        <p class="hero-subtitle hero-text-reveal" style="transition-delay: 550ms;">
-          A local-first writing studio where your manuscript, characters, and style guides
-          are the context. Bring any endpoint — Ollama, LM Studio, OpenAI-compatible — or
-          drive your own agent subscription, and every change lands as a diff you accept or reject.
-        </p>
-        <div class="supports-strip hero-text-reveal" style="transition-delay: 650ms;">
-          <span>Supports</span>
-          <a href="docs/configuration/harnesses.md" title="OpenCode"><svg class="supports-icon" aria-hidden="true"><use href="#mark-opencode" /></svg></a>
-          <a href="docs/configuration/harnesses.md" title="Claude Code"><svg class="supports-icon" aria-hidden="true"><use href="#mark-claude" /></svg></a>
-          <a href="docs/configuration/harnesses.md" title="Codex"><svg class="supports-icon" aria-hidden="true"><use href="#mark-codex" /></svg></a>
-          <a href="docs/configuration/harnesses.md" title="Antigravity"><img class="supports-icon" src="assets/provider-icons/agy.png" alt="Antigravity"></a>
-          <span class="supports-divider pill-hidden" id="stat-divider" aria-hidden="true"></span>
-          <a href="https://github.com/prxshetty/margin" class="supports-stat pill-hidden" id="stat-pill" target="_blank" rel="noopener">
-            <span class="stat-dot" aria-hidden="true"></span>
-            <span id="stat-downloads-count" class="stat-count">--</span>
-            <span id="stat-downloads-label" class="stat-label">downloads</span>
+<main id="top">
+
+  <section class="hero hero--triptych" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="span-3">
+        <p class="hero-notice">Free and open source &middot; AGPL-3.0 &middot; macOS, Linux and Windows</p>
+        <h1 id="hero-h">AI writing studio for novelists</h1>
+        <p class="hero__lead">Write Markdown with the AI you choose. Your manuscript, characters and style guides become context, and every change lands as a diff you accept or reject. Free and open source.</p>
+        <p class="hero-notice hero-notice--proof"><b>2,631</b> clones on GitHub since September</p>
+        <p class="hero__more"><a class="link" href="#product">See the editor</a></p>
+      </div>
+      <div class="ly-collage span-6 start-4" role="img" aria-label="The margin editor with its assist panel, a character file and a chapter, then a diff of a rewritten line, then the chat and the world notes">
+        <div class="ly-collage__set is-on" aria-hidden="true">
+          <div class="ly-piece pc-shot" style="left: 0; top: 2%; width: 54%; height: 44%"><img src="assets/web/home-hero.jpg" alt="" width="380" height="230"></div>
+          <div class="ly-piece pc-ui" style="left: 56%; top: 0; width: 40%; height: 42%">
+            <div class="pc-ui__head"><span class="pc-ui__dot"></span>Assist</div>
+            <div class="pc-ui__q">Make the fog feel colder.</div>
+            <div class="pc-ui__a">The fog settled <b>thick and cold</b> over the rotting floor of the wood&hellip;</div>
+            <div class="pc-ui__tag">chapter_1.md</div>
+          </div>
+          <div class="ly-piece pc-ui" style="left: 4%; top: 52%; width: 42%; height: 24%">
+            <div class="pc-ui__label">Characters</div>
+            <div class="pc-ui__row"><span>Kaelen Rhys</span><em>captain</em></div>
+            <div class="pc-ui__row"><span>Mira Vale</span><em>cartographer</em></div>
+          </div>
+          <div class="ly-piece pc-ui" style="left: 52%; top: 48%; width: 44%; height: 12%">
+            <div class="pc-ui__tag">kaelen.md is in context</div>
+          </div>
+          <div class="ly-piece pc-shot" style="left: 36%; top: 66%; width: 60%; height: 30%"><img src="assets/web/edit-hero.jpg" alt="" width="380" height="238"></div>
+        </div>
+        <div class="ly-collage__set" aria-hidden="true">
+          <div class="ly-piece pc-shot" style="left: 30%; top: 0; width: 66%; height: 44%"><img src="assets/web/chat-hero.jpg" alt="" width="380" height="238"></div>
+          <div class="ly-piece pc-diff" style="left: 0; top: 8%; width: 28%; height: 30%">
+            <div class="lbl"><span>chapter_1.md</span><span>+1 &minus;1</span></div>
+            <div class="del">- his green eyes shifted</div>
+            <div class="add">+ his grey eyes shifted</div>
+            <div class="ctx"> behind the branches.</div>
+            <div class="act">Accept</div>
+          </div>
+          <div class="ly-piece pc-ui" style="left: 4%; top: 44%; width: 34%; height: 12%">
+            <div class="pc-ui__tag">gothic.md in context</div>
+          </div>
+          <div class="ly-piece pc-shot" style="left: 0; top: 60%; width: 56%; height: 32%"><img src="assets/web/home-minimal-hero.jpg" alt="" width="380" height="230"></div>
+          <div class="ly-piece pc-ui" style="left: 60%; top: 52%; width: 36%; height: 44%">
+            <div class="pc-ui__head"><span class="pc-ui__dot"></span>Plan</div>
+            <div class="pc-ui__label">Act two</div>
+            <div class="pc-ui__row"><span>The creek</span><em>ch. 1</em></div>
+            <div class="pc-ui__row"><span>The watch-fire</span><em>ch. 2</em></div>
+            <div class="pc-ui__row"><span>Ashfall</span><em>ch. 3</em></div>
+            <div class="pc-ui__tag">outline.md</div>
+          </div>
+        </div>
+        <div class="ly-collage__set" aria-hidden="true">
+          <div class="ly-piece pc-shot" style="left: 44%; top: 0; width: 52%; height: 38%"><img src="assets/web/home-hero.jpg" alt="" width="380" height="230"></div>
+          <div class="ly-piece pc-ui" style="left: 2%; top: 2%; width: 38%; height: 30%">
+            <div class="pc-ui__label">Character</div>
+            <div class="pc-ui__head"><span class="pc-ui__dot"></span>Kaelen Rhys</div>
+            <div class="pc-ui__row"><span>Eyes</span><em>grey</em></div>
+            <div class="pc-ui__row"><span>Role</span><em>captain</em></div>
+          </div>
+          <div class="ly-piece pc-ui" style="left: 4%; top: 36%; width: 44%; height: 22%">
+            <div class="pc-ui__label">World</div>
+            <div class="pc-ui__head"><span class="pc-ui__dot"></span>Eldoria</div>
+            <div class="pc-ui__row"><span>Salt marshes</span><em>3 places</em></div>
+          </div>
+          <div class="ly-piece pc-diff" style="left: 30%; top: 46%; width: 66%; height: 30%">
+            <div class="lbl"><span>chapter_2.md</span><span>+2 &minus;0</span></div>
+            <div class="ctx">The watch-fire guttered</div>
+            <div class="add">+ and went out.</div>
+            <div class="add">+ He did not turn around.</div>
+            <div class="act">Accept</div>
+          </div>
+          <div class="ly-piece pc-ui" style="left: 60%; top: 78%; width: 36%; height: 18%">
+            <div class="pc-ui__tag">Draft saved &middot; 2s ago</div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section bg-dots" id="product" aria-labelledby="product-h">
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5"><h2 id="product-h">One window for all your writing</h2></div>
+        <div class="span-7 start-6"><p class="t-lead">The chapter you are writing stays open beside the files it depends on. Ask in the margin, and the answer comes back as a change you can read.</p></div>
+      </div>
+      <div class="ui app" role="img" aria-label="The margin editor: a file sidebar of chapters, characters and world notes beside the open chapter, with the AI assist panel and its prompt box on the right" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui-panel app-files" aria-hidden="true">
+            <div class="app-files__head">
+              <span class="app-files__ws"><span>damp-hollow</span><svg class="ui-icon" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span>
+              <span class="app-files__act"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/><path d="M8 7.5v3M6.5 9h3"/></svg></span>
+              <span class="app-files__act"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 12.5V5A1.5 1.5 0 0 1 4 3.5h2.6l1.2 1.2H12A1.5 1.5 0 0 1 13.5 6v6.5z"/><path d="M8 7.5v3M6.5 9h3"/></svg></span>
+              <span class="app-files__act"><svg class="ui-icon" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M6.5 3v10"/></svg></span>
+            </div>
+            <div class="app-tree">
+              <div class="app-tree__row app-tree__row--folder"><svg class="ui-icon app-tree__chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 12.5V5A1.5 1.5 0 0 1 4 3.5h2.6l1.2 1.2H12A1.5 1.5 0 0 1 13.5 6v6.5z"/></svg><span>chapters</span></div>
+              <div class="app-tree__row app-tree__row--file is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>chapter_1.md</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>chapter_2.md</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>chapter_3.md</span></div>
+              <div class="app-tree__row app-tree__row--folder"><svg class="ui-icon app-tree__chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 12.5V5A1.5 1.5 0 0 1 4 3.5h2.6l1.2 1.2H12A1.5 1.5 0 0 1 13.5 6v6.5z"/></svg><span>characters</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>kaelen.md</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>elara.md</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>mira.md</span></div>
+              <div class="app-tree__row app-tree__row--folder"><svg class="ui-icon app-tree__chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 12.5V5A1.5 1.5 0 0 1 4 3.5h2.6l1.2 1.2H12A1.5 1.5 0 0 1 13.5 6v6.5z"/></svg><span>world</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>eldoria.md</span></div>
+              <div class="app-tree__row app-tree__row--file"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg><span>gothic.md</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="app-open">
+            <div class="app-editor" data-ui="doc">
+              <article class="ui-doc__page">
+                <div class="ui-doc__title">The Damp Hollow</div>
+                <div class="ui-doc__text">The fog settled thick over the rotting floor of the wood. Kaelen walked slowly, his <span class="app-diff">green eyes</span> shifting behind the branches.</div>
+                <div class="ui-doc__text">He paused, pressing a calloused palm against the cold bark of a dying elm. <span class="app-diff">The creek sounded like muted whispering</span>, and the watch-fire behind him guttered.</div>
+                <div class="ui-doc__text">The trail had vanished an hour ago under pine needles and damp leaf mulch. He had not eaten since the crossing at dawn.</div>
+                <div class="ui-doc__text">Somewhere past the elm, a door he could not see closed softly. He did not turn around.</div>
+              </article>
+              <div class="app-stats" aria-hidden="true">90 words &middot; 503 chars</div>
+            </div>
+            <aside class="app-assist" aria-hidden="true">
+              <div class="app-assist__head">
+                <span class="app-assist__btn"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span>
+                <span class="app-assist__btn"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M3 3.5V6h2.5"/><path d="M8 5.5v3l2 1"/></svg></span>
+                <span class="app-assist__btn"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"/></svg></span>
+              </div>
+              <div class="app-assist__body">
+                <div class="app-assist__mark">Margin</div>
+                <p class="app-assist__tag">Edit, ask, and pull context into the draft.</p>
+                <div class="app-assist__tips">
+                  <div class="app-assist__tip"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M11 8v1a1.5 1.5 0 0 0 3 0V8a6 6 0 1 0-2.4 4.8"/></svg><p>Type <code>@</code> to add markdown files.</p></div>
+                  <div class="app-assist__tip"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m6 4-4 4 4 4M10 4l4 4-4 4"/></svg><p><b>Edit</b> changes text, <b>Chat</b> answers questions.</p></div>
+                </div>
+              </div>
+              <div class="app-assist__input">
+                <div class="app-assist__ph">Describe changes...</div>
+                <div class="app-assist__bar">
+                  <span class="app-assist__modes"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 4h4M2.5 8h4M2.5 12h4"/><path d="m9.5 4 1.2 1.2L13 3"/><path d="m9.5 8 1.2 1.2L13 7"/></svg><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 2.5 9.2 6.8 13.5 8l-4.3 1.2L8 13.5 6.8 9.2 2.5 8l4.3-1.2z"/></svg><svg class="ui-icon" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg></span>
+                  <span class="app-assist__send"><span class="app-assist__pct">8%</span><span class="app-assist__ring"></span><span class="app-assist__go"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 13V3.5"/><path d="M3.8 7.5 8 3.3l4.2 4.2"/></svg></span></span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">Write, rewrite and review in one place. <span class="muted">Four parts of the studio.</span></h2>
+          <a class="link" href="#product">See the editor</a>
+        </div>
+        <div class="grid">
+          <article class="card card--row span-6">
+            <h3>Answers from your notes</h3>
+            <p>Ask about a scene in plain words. Margin reads the characters, places and style guides you already wrote.</p>
+            <div class="panel panel--flush" data-ui-pause-host>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:400px;--ax:max(24px, 50% - 200px);--ay:56px;--ay-sm:16px" data-ui-loop>
+                <div class="ui ui-panel ui-chat" data-ui="chat">
+                  <div class="ui-head"><span class="ui-agent" aria-hidden="true"></span><div class="ui-title">margin</div><span class="ui-chat__online">Reading 4 files</span><span class="ui-spacer"></span></div>
+                  <div class="ui-chat__body">
+                    <div class="ui-chat__day">Chapter 1</div>
+                    <div class="ui-msg ui-msg--me" data-chat-q><span class="ui-msg__text">Why is Kaelen uneasy at the creek?</span></div>
+                    <div class="ui-msg ui-msg--bot" data-chat-a>
+                      <span class="ui-agent ui-msg__av" aria-hidden="true"></span>
+                      <span class="ui-msg__col">
+                        <span class="ui-chat__typing" aria-hidden="true"><i></i><i></i><i></i></span>
+                        <span class="ui-chat__answer">The watch-fire is out and he is a stranger here. Your outline has him <b>hiding it until chapter 3</b>.</span>
+                        <span class="ui-chat__srcs"><span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>kaelen.md</span><span class="ui-chat__src"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg>outline.md</span></span>
+                      </span>
+                    </div>
+                  </div>
+                  <div class="ui-chat__input"><span class="ui-chat__ph">Ask about this chapter</span><span class="ui-chat__send" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 13V3.5M3.8 7.5 8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></div>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row span-6">
+            <h3>Reviews every edit</h3>
+            <p>The model's change arrives as a diff. Accept the line, reject it, or edit it first.</p>
+            <div class="panel panel--flush">
+              <div class="stage stage--fade-b"><div class="at-corner fit" style="--fit-max:480px;--ax:36px;--ay:36px">
+                <div class="ui ui-panel ui-diff" data-ui="diff-review">
+                  <div class="ui-diff__head">
+                    <svg class="ui-icon ui-diff__fold" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.25 3.5 3.5 3.5-3.5"/></svg>
+                    <span class="ui-diff__tool" aria-hidden="true"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span>
+                    <span class="ui-diff__repo">margin</span><i class="ui-diff__slash" aria-hidden="true">/</i>
+                    <span class="ui-diff__path"><span class="ui-diff__dir">manuscript/</span><b>chapter_1.md</b></span>
+                    <span class="ui-spacer"></span>
+                    <span class="ui-diff__stat"><b class="is-add"><span class="ui-diff__was">+3</span><span class="ui-diff__now">+4</span></b><b class="is-del"><span class="ui-diff__was">&minus;2</span><span class="ui-diff__now">&minus;2</span></b><span class="ui-diff__bar" aria-hidden="true"><i class="is-add"></i><i class="is-add"></i><i class="is-add"></i><i class="is-del"></i><i class="is-del"></i></span></span>
+                  </div>
+                  <div class="ui-diff__hunk"><span>@@ -12,7 +12,9 @@</span> <em class="ui-diff__sig">The Damp Hollow</em></div>
+                  <div class="ui-diff__lines">
+                    <div class="ui-diff__ln"><i>12</i><i>12</i><span class="ui-diff__code" data-i="0">The fog settled thick over the wood.</span></div>
+                    <div class="ui-diff__ln is-del"><i>13</i><i></i><span class="ui-diff__code" data-i="0">Kaelen walked, his <mark class="ui-diff__w">green eyes</mark> low.</span></div>
+                    <div class="ui-diff__ln is-add"><i></i><i>13</i><span class="ui-diff__code" data-i="0">Kaelen walked, his <mark class="ui-diff__w">grey eyes</mark> low.</span></div>
+                    <div class="ui-diff__ln is-target" data-diff-target><i>14</i><i>14</i><span class="ui-diff__code" data-i="0">He pressed a palm to the dying elm.</span></div>
+                    <div class="ui-diff__sug" data-diff-sug><div class="ui-diff__ln is-add"><i></i><i>14</i><span class="ui-diff__code" data-i="0">He pressed a palm to the elm, <mark class="ui-diff__w">and listened</mark>.</span></div></div>
+                    <div class="ui-diff__thread">
+                      <div class="ui-diff__by">
+                        <span class="ui-avatar" data-tone="4">EV</span>
+                        <span class="ui-diff__name">Elara</span>
+                        <span class="ui-diff__time">2m</span>
+                        <span class="ui-spacer"></span>
+                        <span class="ui-diff__act" data-diff-act>
+                          <button class="ui-btn ui-btn--sm ui-diff__apply" type="button" tabindex="-1" data-diff-apply><span class="ui-diff__lbl">Accept suggestion</span><i class="ui-diff__spin" aria-hidden="true"></i></button>
+                          <span class="ui-chip ui-diff__done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 8.4 2.6 2.6L12 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Accepted</span>
+                        </span>
+                      </div>
+                      <div class="ui-diff__msg">Grey eyes here, as in <code>kaelen.md</code>.</div>
+                    </div>
+                    <div class="ui-diff__ln"><i>15</i><i>15</i><span class="ui-diff__code" data-i="0">The creek sounded like whispering.</span></div>
+                    <div class="ui-diff__ln is-del"><i>16</i><i></i><span class="ui-diff__code" data-i="0">The weather was bad and he was cold.</span></div>
+                    <div class="ui-diff__ln is-add"><i></i><i>16</i><span class="ui-diff__code" data-i="0">The cold worked into his hands.</span></div>
+                    <div class="ui-diff__ln is-add"><i></i><i>17</i><span class="ui-diff__code" data-i="0">The watch-fire guttered and went out.</span></div>
+                    <div class="ui-diff__ln"><i>17</i><i>18</i><span class="ui-diff__code" data-i="0">The trail had vanished an hour ago.</span></div>
+                    <div class="ui-diff__ln"><i>18</i><i>19</i><span class="ui-diff__code" data-i="0">He had not eaten since dawn.</span></div>
+                  </div>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row span-6">
+          <h3>Loads your context</h3>
+          <p>Every file in the workspace can join a request: characters, lore, outlines, tone.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-br"><div class="at-corner wide" style="--w:680px;--ax:32px;--ay:32px">
+              <div class="ui ui-files" data-ui="files" data-reading="Reading {n} of {total}">
+                <div class="ui-files__status"><span class="ui-dot"></span><span data-files-status>6 files read</span></div>
+                <ul class="ui-files__grid">
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">chapter_1.md</span><span class="ui-file__kind">Chapter</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">kaelen.md</span><span class="ui-file__kind">Character</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">eldoria.md</span><span class="ui-file__kind">World</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">gothic.md</span><span class="ui-file__kind">Style</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">outline.md</span><span class="ui-file__kind">Outline</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                  <li class="ui-file is-done"><span class="ui-file__icon"><img width="16" height="16" src="assets/icons/markdown.svg" alt="" loading="lazy"></span><span class="ui-file__name">voice.md</span><span class="ui-file__kind">Voice</span><span class="ui-file__bar"><i></i></span><span class="ui-file__check"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row span-6">
+          <h3>Saves every draft</h3>
+          <p>Autosave keeps each chapter as a plain Markdown file you can open anywhere.</p>
+          <div class="panel panel--flush">
+            <div class="stage stage--fade-b"><div class="at-rise at-rise--notify fit" style="--fit-max:480px;--ax:24px">
+              <div class="ui ui-panel ui-notify" data-ui="notify">
+                <div class="ui-notify__head"><span class="ui-title">Saved</span><span class="ui-notify__count">3</span></div>
+                <ul class="ui-notify__list">
+                  <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-notify__body"><b>chapter_1.md</b><span>Draft saved just now</span></span><span class="ui-notify__time">now</span></li>
+                  <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-notify__body"><b>kaelen.md</b><span>Edited 2 minutes ago</span></span><span class="ui-notify__time">2m</span></li>
+                  <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M4 2.5h5l3 3v8H4z"/><path d="M9 2.5v3h3"/></svg></span><span class="ui-notify__body"><b>chapter_2.md</b><span>Autosaved 8 minutes ago</span></span><span class="ui-notify__time">8m</span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="flow" style="--h: 2" data-moment="pinned-chapters" aria-labelledby="flow-h">
+    <div class="wrap mo-pc__grid">
+      <div class="mo-pc__text">
+        <h2 id="flow-h">How the writing process works</h2>
+        <ol class="mo-pc__steps">
+          <li class="mo-pc__step">
+            <h3>Step 1: open the chapter</h3>
+            <p>Your manuscript is a folder of Markdown files. The sidebar keeps chapters, characters and worlds one click apart.</p>
+            <figure class="mo-pc__visual"><img src="assets/web/flow-chapter-open.jpg" srcset="assets/web/flow-chapter-open-680.jpg 680w, assets/web/flow-chapter-open.jpg 1360w" sizes="(max-width: 639px) 100vw, 50vw" alt="The margin editor with Chapter 1 open and the chapters, characters and styles files in the sidebar" width="1360" height="856" loading="lazy"></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>Step 2: ask for the change</h3>
+            <p>Select a line or ask about the scene. Margin sends the request with the context files you already wrote.</p>
+            <figure class="mo-pc__visual"><img src="assets/web/flow-request-change.jpg" srcset="assets/web/flow-request-change-680.jpg 680w, assets/web/flow-request-change.jpg 1360w" sizes="(max-width: 639px) 100vw, 50vw" alt="The assist panel after asking to add dialogue, with the agent working through the context files and editing chapter-1.md" width="1360" height="856" loading="lazy"></figure>
+          </li>
+          <li class="mo-pc__step">
+            <h3>Step 3: accept the diff</h3>
+            <p>The answer comes back as a diff. Keep the lines that work, reject the rest, and the file is saved as plain Markdown.</p>
+            <figure class="mo-pc__visual"><img src="assets/web/flow-revised-chapter.jpg" srcset="assets/web/flow-revised-chapter-680.jpg 680w, assets/web/flow-revised-chapter.jpg 1360w" sizes="(max-width: 639px) 100vw, 50vw" alt="The revised chapter with the new dialogue applied and the change summary in the assist panel" width="1360" height="856" loading="lazy"></figure>
+          </li>
+        </ol>
+      </div>
+      <div class="mo-pc__visuals frame"><video class="mo-pc__video" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"><source src="assets/website.mp4" type="video/mp4"></video><button class="mo-pc__replay" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a5 5 0 1 0 1.5-3.5"/><path d="M3 3.5V6h2.5"/></svg>Replay</button></div>
+    </div>
+  </section>
+
+  <section class="section" id="context" aria-labelledby="context-h">
+    <div class="wrap grid grid--top">
+      <div class="span-5">
+        <div class="section-head">
+          <h2 id="context-h">Your writing context</h2>
+          <p>Put characters, places, outlines and style guides in folders. Margin picks what each request needs, so you write the prompt once and keep writing.</p>
+        </div>
+        <ul class="rows">
+          <li><span class="rows__name">Characters<small>Profiles, relationships, how they speak</small></span><span class="rows__value">in context</span></li>
+          <li><span class="rows__name">Worlds<small>Places, history, rules that hold</small></span><span class="rows__value">in context</span></li>
+          <li><span class="rows__name">Styles<small>One voice guide per project</small></span><span class="rows__value">in context</span></li>
+        </ul>
+        <p><a class="link" href="docs/writing-guide.md">Read how context works</a></p>
+      </div>
+      <div class="frame frame--split span-7 start-6" style="--ratio:80%">
+        <div class="dg" data-diagram='{"layout":"hub","alt":"margin at the centre, reading characters, worlds, styles, outlines, prompts and chapters into one context.","center":{"label":"margin"},"spokes":[{"label":"Characters","icon":"ui:users"},{"label":"Worlds","icon":"ui:globe"},{"label":"Styles","icon":"ui:pen-line"},{"label":"Outline","icon":"ui:list"},{"label":"Prompts","icon":"ui:message-square"},{"label":"Chapters","icon":"ui:file-text"}],"motion":{"cycle":3.2}}'></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="models" aria-labelledby="models-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="models-h">Works with your models</h2>
+        <p>Bring any OpenAI-compatible endpoint, run a local model, or drive a subscription you already pay for. <a class="link" href="docs/configuration/harnesses.md">Harness setup</a></p>
+      </div>
+      <div class="models-icons" aria-hidden="true">
+        <span><img width="24" height="24" class="ic ic-24" src="assets/icons/claude-code.svg" alt="" loading="lazy">Claude Code</span>
+        <span><img width="24" height="24" class="ic ic-24" src="assets/icons/codex.svg" alt="" loading="lazy">Codex</span>
+        <span><img width="24" height="24" class="ic ic-24 ic-wide" src="assets/icons/opencode.svg" alt="" loading="lazy">OpenCode</span>
+        <span><img width="24" height="24" class="ic ic-24" src="assets/icons/antigravity.svg" alt="" loading="lazy">Antigravity</span>
+        <span><img width="24" height="24" class="ic ic-24" src="assets/icons/ollama.svg" alt="" loading="lazy">Ollama</span>
+        <span><img width="24" height="24" class="ic ic-24" src="assets/icons/openai.svg" alt="" loading="lazy">OpenAI</span>
+      </div>
+      <div class="models-mock">
+        <div class="ui ui-panel ui-notify" data-ui="notify">
+          <div class="ui-notify__head"><span class="ui-title">Connected</span><span class="ui-notify__count">3</span></div>
+          <ul class="ui-notify__list">
+            <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-notify__body"><b>Claude Code</b><span>Subscription found</span></span><span class="ui-notify__time">now</span></li>
+            <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-notify__body"><b>Ollama</b><span>localhost:11434</span></span><span class="ui-notify__time">now</span></li>
+            <li class="ui-notify__row"><span class="ui-notify__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-notify__body"><b>OpenAI-compatible</b><span>Endpoint saved</span></span><span class="ui-notify__time">now</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="dg" data-diagram='{"layout":"ring","size":"card","alt":"margin at the centre, surrounded by Claude Code, Codex, OpenCode, Antigravity, Ollama and OpenAI.","center":{"label":"margin"},"ring":[{"label":"Claude Code","icon":"claude-code"},{"label":"Codex","icon":"codex"},{"label":"OpenCode","icon":"opencode"},{"label":"Antigravity","icon":"antigravity"},{"label":"Ollama","icon":"ollama"},{"label":"OpenAI","icon":"openai"}],"motion":{"cycle":3.2}}'></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install" aria-labelledby="install-h">
+    <div class="wrap grid grid--top">
+      <div class="span-5">
+        <div class="section-head">
+          <h2 id="install-h">Install margin in 2 commands</h2>
+          <p>Clone the repo and run the script. It builds the environment and starts the API and the editor together.</p>
+          <p class="install-phone t-small">Python 3.10+, Node 18+, and a model or harness. macOS, Linux or Windows.</p>
+        </div>
+        <ul class="rows install-facts">
+          <li><span class="rows__name">Python 3.10+<small>For the API and the harness runner</small></span><span class="rows__value">required</span></li>
+          <li><span class="rows__name">Node 18+<small>For the editor</small></span><span class="rows__value">required</span></li>
+          <li><span class="rows__name">A model or harness<small>Local, endpoint or subscription</small></span><span class="rows__value">your choice</span></li>
+          <li><span class="rows__name">Works offline<small>Once installed, with a local model</small></span><span class="rows__value">yes</span></li>
+        </ul>
+        <p><a class="link" href="docs/getting-started.md">Read the setup guide</a></p>
+      </div>
+      <div class="span-7 start-6">
+        <div class="panel panel--flush">
+          <div class="stage"><div class="at-rise fit" style="--fit-max:560px;--ax:24px;--ay:24px">
+            <div class="ui ui-panel ui-term" data-ui="terminal-run">
+              <div class="ui-term__head">
+                <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="ui-term__title">margin</span>
+                <span class="ui-meta">zsh</span>
+                <span class="ui-spacer"></span>
+                <span class="ui-chip ui-chip--plain ui-term__branch"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="3.5" r="1.5"/><circle cx="5" cy="12.5" r="1.5"/><circle cx="11" cy="5.5" r="1.5"/><path d="M5 5v6M11 7c0 2.6-6 1.8-6 4"/></svg>main</span>
+              </div>
+              <div class="ui-term__screen" data-term-screen>
+                <div class="ui-term__track" data-term-track>
+                  <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/margin</span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>./start.sh</span></div>
+                  <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>4 of 4 steps</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">ui/ deps installed</span><span class="ui-term__n">412 packages</span><span class="ui-term__t">6.1s</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">api/ venv ready</span><span class="ui-term__n">Python 3.12</span><span class="ui-term__t">1.2s</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">api/ listening</span><span class="ui-term__n">:8000</span><span class="ui-term__t">0.4s</span></div>
+                  <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">ui/ listening</span><span class="ui-term__n">:5173</span><span class="ui-term__t">0.3s</span></div>
+                  <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+                  <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Services</span><span class="ui-term__val">2 running</span><span class="ui-term__dim">(api, ui)</span></div>
+                  <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Model</span><span class="ui-term__val">not set</span><span class="ui-term__dim">Settings</span></div>
+                  <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>Ready</b><span class="ui-term__dim">in 8.0s</span></div>
+                  <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/margin</span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                </div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+        <p class="t-small" style="margin-top:var(--s-5)">Open the editor at localhost:5173, point Settings at your model, and write.</p>
+        <ul class="rows install-extra-rows" style="margin-top:var(--s-6)">
+          <li><span class="rows__name">The editor<small>The Vite dev server the script starts</small></span><span class="rows__value">:5173</span></li>
+          <li><span class="rows__name">The API<small>Files, context and model calls</small></span><span class="rows__value">:8000</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section bg-mist" id="questions" aria-labelledby="questions-h">
+    <div class="wrap grid grid--top">
+      <div class="span-5">
+        <div class="section-head">
+          <h2 id="questions-h">Questions</h2>
+          <p>What people ask before they install it.</p>
+          <a class="link" href="docs/">Read the docs</a>
+        </div>
+      </div>
+      <div class="span-7 start-6">
+        <div class="faq">
+        <div class="faq__item"><h3>Does writing with margin cost anything?</h3><p>No. Open source under AGPL-3.0; you only pay for the model you choose.</p></div>
+        <div class="faq__item"><h3>Where does my writing go?</h3><p>They stay on your machine. Text leaves only when you send a request to your endpoint.</p></div>
+        <div class="faq__item"><h3>Which models work best for writing?</h3><p>Ollama, LM Studio or any OpenAI-compatible endpoint. Harnesses like Claude Code work too.</p></div>
+        <div class="faq__item"><h3>Can I use my Obsidian vault as a writing folder?</h3><p>Yes. Point the workspace folder at your vault; Markdown needs no export.</p></div>
+        <div class="faq__item"><h3>How is this different from an AI code editor?</h3><p>Code editors treat prose like code. Margin is Markdown-native and private by default.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer closing" id="contact" aria-label="Footer">
+  <div class="wrap">
+    <div class="closing__cta close--word">
+      <div class="close__row"><a class="btn btn--primary" href="#install">Install margin<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a></div>
+      <p class="close__word" aria-hidden="true">margin</p>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <p class="footer__lede">A local-first AI writing studio for long-form work.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Docs</h3><ul><li><a href="docs/getting-started.md" target="_blank" rel="noopener">Getting started</a></li><li><a href="docs/ai-assist.md" target="_blank" rel="noopener">AI assist</a></li><li><a href="docs/writing-guide.md" target="_blank" rel="noopener">Writing guide</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Models</h3><ul><li><a href="#models">Harnesses</a></li><li><a href="#models">Local models</a></li><li><a href="#models">Endpoints</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Install</h3><ul><li><a href="#install">Quick start</a></li><li><a href="docs/getting-started.md">Requirements</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Questions</h3><ul><li><a href="#questions">FAQ</a></li><li><a href="docs/">Docs</a></li><li><a href="https://github.com/prxshetty/margin">GitHub</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 margin &nbsp; <a href="https://github.com/prxshetty/margin">GitHub</a></span>
+        <div class="socials">
+          <a href="https://x.com/pnxshy" target="_blank" rel="noopener" aria-label="Pranam on X">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
           </a>
         </div>
-
-        <div class="macos-window hero-window fade-in-up" style="margin-top: 2rem;">
-          <div class="window-chrome">
-            <div class="chrome-dots">
-              <div class="chrome-dot" style="background-color: #FF5F56;"></div>
-              <div class="chrome-dot" style="background-color: #FFBD2E;"></div>
-              <div class="chrome-dot" style="background-color: #27C93F;"></div>
-            </div>
-            <div class="window-title">simple-workspace / chapter_1.md</div>
-            <div style="width: 40px;"></div>
-          </div>
-
-          <div class="window-body">
-            <div class="mockup-sidebar">
-              <div>
-                <div class="mockup-section-title">Chapters</div>
-                <div class="mockup-file-list">
-                  <div class="mockup-file active" id="file-chapter-1">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    chapter_1.md
-                  </div>
-                  <div class="mockup-file" id="file-chapter-2">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    chapter_2.md
-                  </div>
-                </div>
-              </div>
-              <div>
-                <div class="mockup-section-title">Characters</div>
-                <div class="mockup-file-list">
-                  <div class="mockup-file" id="file-kaelen">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                    kaelen.md
-                  </div>
-                </div>
-              </div>
-              <div>
-                <div class="mockup-section-title">Worlds</div>
-                <div class="mockup-file-list">
-                  <div class="mockup-file" id="file-eldoria">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <circle cx="12" cy="12" r="10" />
-                      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                      <path d="M2 12h20" />
-                    </svg>
-                    eldoria.md
-                  </div>
-                </div>
-              </div>
-              <div>
-                <div class="mockup-section-title">Styles</div>
-                <div class="mockup-file-list">
-                  <div class="mockup-file" id="file-gothic">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
-                      <polyline points="14 2 14 8 20 8" />
-                    </svg>
-                    gothic.md
-                  </div>
-                  <div class="mockup-file" id="file-voice">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
-                    voice.md
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="mockup-editor-card-container">
-              <div class="mockup-editor-card">
-                <div class="mockup-editor" id="mock-editor" contenteditable="true" spellcheck="false">
-                  <h2>Chapter 1 — The Damp Hollow</h2>
-                  <p id="editor-p1">The fog settled thick over the rotting floor of the wood. Kaelen walked slowly, his
-                    eyes shifting behind the branches. The weather was bad, and he was quite
-                    cold. The trail had vanished an hour ago under a thick shroud of pine needles and damp leaf
-                    mulch.</p>
-                  <p id="editor-p2"><span id="selection-target">He paused, pressing a calloused palm against the cold
-                      bark of a dying elm. In the
-                      silence, the distant babble of the creek sounded like muted whispering.</span></p>
-                </div>
-              </div>
-            </div>
-
-            <div class="mockup-assist-panel">
-              <div class="assist-header">
-                <span class="assist-title">Assist</span>
-                <div class="assist-header-actions">
-                  <svg class="assist-header-icon" width="12" height="12" viewBox="0 0 20 20" fill="none"
-                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M10 3v14M3 10h14" />
-                  </svg>
-                  <svg class="assist-header-icon" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M11.25 7.75v5h3" />
-                    <path d="M4.855 7.875a8.25 8.25 0 1 1-.824 6.26m-.176-5.26v-4.75m0 4.75h4.75" />
-                  </svg>
-                  <svg class="assist-header-icon" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="3" />
-                    <path
-                      d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg>
-                </div>
-              </div>
-              <div class="assist-body">
-                <div class="mockup-history">
-                  <div class="mockup-bubble-user" id="bubble-user" style="display: none;">
-                    <div class="bubble-text" id="bubble-user-text">Rewrite to be more descriptive and gothic.</div>
-                  </div>
-                  <div class="mockup-bubble-ai" id="bubble-ai" style="display: none;">
-                    <div class="bubble-ai-label" id="bubble-ai-label">Generating…</div>
-                    <div class="bubble-ai-text" id="bubble-ai-text"></div>
-                  </div>
-                </div>
-                <div class="mockup-input-card">
-                  <div class="mockup-input-area">
-                    <div class="mockup-input-content" id="mockup-input" contenteditable="true"
-                      data-placeholder="Describe changes..."></div>
-                    <div class="mockup-selection-chip" id="mockup-selection-chip" style="display: none;">
-                      <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2.5">
-                        <path d="m4 4 7.07 16.97 2.51-7.39 7.39-2.51L4 4Z" />
-                        <path d="m13 13 6 6" />
-                      </svg>
-                      @selection
-                    </div>
-                  </div>
-                  <div class="mockup-input-bar">
-                    <div class="mockup-mode-toggle">
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-                        stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path
-                          d="M2 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4.655 8.595a.75.75 0 0 1 0 1.06L4.03 14.28a.75.75 0 0 1-1.06 0l-1.5-1.5a.749.749 0 0 1 .326-1.275a.749.749 0 0 1 .734.215l.97.97l2.095-2.095a.75.75 0 0 1 1.06 0ZM9.75 2.5h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1 0-1.5Zm0 5h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1 0-1.5Zm0 5h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1 0-1.5Zm-7.25-9v3h3v-3Z" />
-                      </svg>
-                    </div>
-                    <div class="mockup-send-btn">
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="12" y1="19" x2="12" y2="5" />
-                        <polyline points="5 12 12 5 19 12" />
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <details class="credits"><summary>Product names and logos are trademarks of their owners</summary><p>Model and agent marks fetched with the skill's icon resolver from SVG Logos (CC0) and Simple Icons (CC0); interface glyphs from Lucide (ISC). The margin wordmark and app screenshots are the project's own.</p></details>
       </div>
-    </header>
+    </div>
+  </div>
+</footer>
 
-    <!-- Demo video -->
-    <section class="demo-section fade-in-up">
-      <div class="demo-content">
-        <h2 class="demo-title">Watch it in action</h2>
-        <p class="demo-sub">Drafting, context, and diff review — inside margin.</p>
-        <div class="macos-window demo-window">
-          <video class="demo-video" autoplay muted loop playsinline controls preload="metadata" poster="assets/gh-cover.png">
-            <source src="assets/website.mp4" type="video/mp4">
-            Your browser does not support the video tag.
-          </video>
-        </div>
-      </div>
-    </section>
-
-    <!-- Features -->
-    <section id="features" class="features-section">
-      <div class="how-grid">
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="-2 -2 24 24">
-              <path fill="currentColor" stroke="none"
-                d="M17.226 0C18.206 0 19 .814 19 1.818v16.364C19 19.186 18.206 20 17.226 20H4.542c-.98 0-1.774-.814-1.774-1.818l-.001-1.686H1.665a.674.674 0 0 1-.665-.68c0-.377.298-.682.665-.682h1.102v-2.419H1.665A.674.674 0 0 1 1 12.033c0-.377.298-.682.665-.682l1.102-.001V8.919H1.665A.674.674 0 0 1 1 8.239c0-.377.298-.682.665-.682l1.102-.001V5.122H1.665A.674.674 0 0 1 1 4.441c0-.377.298-.682.665-.682l1.102-.001l.001-1.94C2.768.814 3.562 0 4.542 0h12.684Zm-3.248 1.364H4.466a.344.344 0 0 0-.246.118a.428.428 0 0 0-.12.268v2.008h.844a.668.668 0 0 1 .665.683a.674.674 0 0 1-.665.681H4.1v2.431h.873l.045.007l-.074-.004a.65.65 0 0 1 .313.08l.02.011a.53.53 0 0 1 .124.101l-.055-.053a.684.684 0 0 1 .261.509l-.007-.08a.676.676 0 0 1-.596.792l-.03.002l-.016.001H4.1v2.431h.844a.65.65 0 0 1 .308.078c.062.03.111.066.15.111l-.03-.029a.687.687 0 0 1 .216.696l-.009.03a.682.682 0 0 1-.286.378l-.01.005a.644.644 0 0 1-.339.095H4.1v2.419h.873c.008 0 .016.002.023.004l-.052-.004c.367 0 .665.305.665.682c0 .222-.104.42-.265.544l-.013.01a.524.524 0 0 1-.062.04l-.008.004a.628.628 0 0 1-.275.082h-.013l-.015.002h-.014l-.844-.001v1.764c.006.067.03.13.072.19l.048.058c.073.077.163.12.27.13h9.488V1.364Zm3.264-.002h-1.938v17.274h1.974c.091 0 .176-.042.256-.13a.473.473 0 0 0 .134-.267V1.794a.486.486 0 0 0-.134-.298a.415.415 0 0 0-.292-.134Z" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Markdown-Native</h3>
-          <p class="how-desc">
-            A distraction-free editor for long-form writing. Plain .md files — no lock-in, no database, no proprietary format.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="3.5 1 17 21">
-              <path fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round" stroke-linecap="round"
-                d="m10.95 13.43l-1.785-1.784q-.146-.146-.344-.156q-.198-.01-.363.156q-.166.166-.166.357t.166.357l1.927 1.932q.242.243.565.243q.323 0 .565-.243l4.039-4.038q.146-.146.156-.347q.01-.201-.156-.367q-.166-.165-.357-.165t-.357.165l-3.89 3.89ZM12 20.843q-.137 0-.287-.025t-.28-.075Q8.48 19.617 6.74 16.926Q5 14.235 5 11.1V6.817q0-.51.295-.923q.295-.413.755-.6l5.385-2q.292-.106.565-.106q.273 0 .565.106l5.385 2q.46.187.755.6q.295.414.295.923V11.1q0 3.135-1.74 5.826t-4.693 3.816q-.13.05-.28.075t-.287.025Zm0-.942q2.6-.825 4.3-3.3t1.7-5.5V6.798q0-.192-.106-.346q-.106-.154-.298-.23l-5.384-2q-.097-.04-.212-.04t-.212.04l-5.384 2q-.192.076-.298.23Q6 6.606 6 6.798V11.1q0 3.025 1.7 5.5t4.3 3.3Zm0-7.862Z" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Runs Locally</h3>
-          <p class="how-desc">
-            Manuscripts, notes, and context stay on your machine. No cloud servers, no telemetry, no internet required.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="-1 -1 16 16" style="stroke-width: 1px;">
-              <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-                <path
-                  d="M7 6.433v3.97a2.724 2.724 0 1 1-5.439-.229C.994 9.565.636 8.374.636 7.38c0-1.354.665-2.671 1.617-3.19a2.38 2.38 0 0 1 3.902-2.076" />
-                <path
-                  d="M3.511 5.809c-.35-.08-1.141-.6-1.26-1.612m.039 4.549c-.356.281-.64.917-.731 1.427m5.441.23a2.724 2.724 0 1 0 5.439-.229c.567-.609.924-1.8.924-2.794c0-.434-.068-.864-.192-1.266" />
-                <path
-                  d="M11.71 8.746c.356.281.64.917.731 1.427M7.064 4.307c-.35-.062-.35-.565 0-.626a3.176 3.176 0 0 0 2.559-2.45l.021-.097c.076-.347.57-.35.649-.003l.025.113a3.193 3.193 0 0 0 2.566 2.435c.353.061.353.568 0 .63a3.193 3.193 0 0 0-2.566 2.435l-.025.112c-.08.346-.573.344-.649-.003l-.021-.096a3.176 3.176 0 0 0-2.559-2.45" />
-              </g>
-            </svg>
-          </div>
-          <h3 class="how-heading">Works With Your Models</h3>
-          <p class="how-desc">
-            Ollama, LM Studio, any OpenAI-compatible endpoint — or your OpenCode, Claude, Codex, Antigravity subscription.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="3 3 18 18">
-              <path fill="currentColor" stroke="none"
-                d="M10 13.192v-2.384q0-.344.232-.576q.232-.232.576-.232h2.384q.344 0 .576.232q.232.232.232.576v2.384q0 .344-.232.576q-.232.232-.576.232h-2.384q-.344 0-.576-.232q-.232-.232-.232-.576ZM11 13h2v-2h-2v2Zm-1.5 6.038V18H7.615q-.69 0-1.152-.462Q6 17.075 6 16.385V14.5H4.962q-.213 0-.357-.144q-.143-.144-.143-.357t.143-.356q.144-.143.357-.143H6v-3H4.962q-.213 0-.357-.144q-.143-.144-.143-.357t.143-.356q.144-.143.357-.143H6V7.615q0-.69.463-1.152Q6.925 6 7.615 6H9.5V4.962q0-.213.144-.357q.144-.143.357-.143t.356.143q.143.144.143.357V6h3V4.962q0-.213.144-.357q.144-.143.357-.143t.356.143q.143.144.143.357V6h1.885q.69 0 1.152.463q.463.462.463 1.152V9.5h1.038q.213 0 .357.144q.143.144.143.357t-.143.356q-.144.143-.357.143H18v3h1.038q.213 0 .357.144q.143.144.143.357t-.143.356q-.144.143-.357.143H18v1.885q0 .69-.462 1.152q-.463.463-1.153.463H14.5v1.038q0 .213-.144.357q-.144.143-.357.143t-.356-.143q-.143-.144-.143-.357V18h-3v1.038q0 .213-.144.357q-.144.143-.357.143t-.356-.143q-.143-.144-.143-.357ZM16.385 17q.23 0 .423-.192q.192-.193.192-.423v-8.77q0-.23-.192-.423Q16.615 7 16.385 7h-8.77q-.23 0-.423.192Q7 7.385 7 7.615v8.77q0 .23.192.423q.193.192.423.192h8.77ZM12 12Z" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Automatic Context</h3>
-          <p class="how-desc">
-            Characters, lore, outlines, and style guides in folders. Margin includes what's relevant for each request.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="0 0 24 24">
-              <polyline points="9 11 12 14 22 4" />
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Diff Review</h3>
-          <p class="how-desc">
-            AI edits land as clear inline diffs you accept or reject. Suggestions, never silent insertions.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="0 0 24 24">
-              <path
-                d="M3 19c0 1.414 0 2.121.44 2.56C3.878 22 4.585 22 6 22s2.121 0 2.56-.44C9 21.122 9 20.415 9 19s0-2.121-.44-2.56C8.122 16 7.415 16 6 16s-2.121 0-2.56.44C3 16.878 3 17.585 3 19M3 5c0 1.414 0 2.121.44 2.56C3.878 8 4.585 8 6 8s2.121 0 2.56-.44C9 7.122 9 6.415 9 5s0-2.121-.44-2.56C8.122 2 7.415 2 6 2s-2.121 0-2.56.44C3 2.878 3 3.585 3 5m12 0c0 1.414 0 2.121.44 2.56C15.878 8 16.585 8 18 8s2.121 0 2.56-.44C21 7.122 21 6.415 21 5s0-2.121-.44-2.56C20.122 2 19.415 2 18 2s-2.121 0-2.56.44C15 2.878 15 3.585 15 5M6 8v8m0-4h8c1.886 0 2.828 0 3.414-.586S18 9.886 18 8" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Customizable Workflows</h3>
-          <p class="how-desc">
-            Prompts, agents, and pipelines that match your process — not rigid presets you adapt to.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="0 0 24 24">
-              <path d="M12 3l1.9 5.8 5.8 1.9-5.8 1.9L12 18.4l-1.9-5.8L4.3 10.7l5.8-1.9L12 3Z" />
-              <path d="M19 3.5v3M17.5 5h3" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Imagine Images</h3>
-          <p class="how-desc">
-            Describe maps, mood boards, or scenes in words. Generate with OpenAI, Stability, FAL, Gemini, or ComfyUI.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="0 0 24 24">
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M9.5 9.5l5 5" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Slash Commands</h3>
-          <p class="how-desc">
-            Type / at a line start to upload or imagine images. Prefix search finds the action — no menu scrolling.
-          </p>
-        </div>
-
-        <div class="how-step fade-in-up">
-          <div class="feature-svg-container">
-            <svg viewBox="0 0 24 24">
-              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-              <path d="M12 11v6M9 14h6" />
-            </svg>
-          </div>
-          <h3 class="how-heading">Workspace Profiles</h3>
-          <p class="how-desc">
-            Link or scaffold project folders and switch from the sidebar. Select text to Cue, Rewrite, or Imagine it.
-          </p>
-        </div>
-      </div>
-    </section>
-
-
-    <!-- Setup -->
-    <section id="setup" class="install-section">
-      <div class="install-ambient" aria-hidden="true"></div>
-      <div class="setup-container fade-in-up">
-        <h2 class="setup-title">Quick Installation</h2>
-        <p class="setup-sub">Clone, launch, write. One script wires the backend and the editor together.</p>
-
-        <div class="terminal-card">
-          <div class="terminal-chrome">
-            <div class="chrome-dots">
-              <div class="chrome-dot" style="background-color: #FF5F56;"></div>
-              <div class="chrome-dot" style="background-color: #FFBD2E;"></div>
-              <div class="chrome-dot" style="background-color: #27C93F;"></div>
-            </div>
-            <div class="terminal-tabs">
-              <button class="setup-tab active" data-tab="unix">macOS / Linux</button>
-              <button class="setup-tab" data-tab="win">Windows</button>
-            </div>
-            <div style="width: 40px;"></div>
-          </div>
-          <div id="tab-unix" class="setup-content active">
-            <div class="code-block-wrapper">
-              <button class="copy-btn"
-                data-clipboard="git clone https://github.com/prxshetty/margin && cd margin&#10;./start.sh"
-                aria-label="Copy code">
-                <svg class="copy-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                </svg>
-                <svg class="check-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              </button>
-              <pre><code><span class="tok-dim">$</span> git clone https://github.com/prxshetty/margin &amp;&amp; cd margin
-<span class="tok-dim">$</span> ./start.sh <span class="tok-comment"># venv, deps, API :8000 + UI :5173</span></code></pre>
-            </div>
-          </div>
-          <div id="tab-win" class="setup-content">
-            <div class="code-block-wrapper">
-              <button class="copy-btn"
-                data-clipboard="git clone https://github.com/prxshetty/margin && cd margin&#10;start.bat"
-                aria-label="Copy code">
-                <svg class="copy-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                </svg>
-                <svg class="check-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
-                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              </button>
-              <pre><code><span class="tok-dim">></span> git clone https://github.com/prxshetty/margin &amp;&amp; cd margin
-<span class="tok-dim">></span> start.bat <span class="tok-comment">REM or: powershell -ExecutionPolicy Bypass -File start.ps1</span></code></pre>
-            </div>
-          </div>
-        </div>
-
-        <div class="install-steps">
-          <div class="install-step">
-            <span class="install-step-num" aria-hidden="true">1</span>
-            <h3>Clone the repo</h3>
-            <p>One command fetches the workspace, editor, and docs. No account, no signup.</p>
-          </div>
-          <div class="install-step">
-            <span class="install-step-num" aria-hidden="true">2</span>
-            <h3>Launch everything</h3>
-            <p>The script builds the venv, installs deps, and starts the API and UI in parallel.</p>
-          </div>
-          <div class="install-step">
-            <span class="install-step-num" aria-hidden="true">3</span>
-            <h3>Open and write</h3>
-            <p>Point Settings at Ollama or your agent subscription and draft your first scene.</p>
-          </div>
-        </div>
-
-        <div class="setup-docs-link-container">
-          <a href="docs/" class="setup-docs-link">Full guide →</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- FAQ -->
-    <section class="faq-section fade-in-up">
-      <h2 class="faq-title">Frequently Asked Questions</h2>
-      <div class="faq-list">
-        <div class="faq-item open">
-          <button class="faq-toggle" aria-expanded="true">
-            <span class="faq-question">Does margin cost anything?</span>
-            <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <div class="faq-panel">
-            <p class="faq-answer">
-              No. It's open source. You only pay for the LLM you choose — local models are free, APIs cost per token.
-            </p>
-          </div>
-        </div>
-        <div class="faq-item">
-          <button class="faq-toggle" aria-expanded="false">
-            <span class="faq-question">Where does my writing go?</span>
-            <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <div class="faq-panel">
-            <p class="faq-answer">
-              Your files stay local. Text only leaves your machine when you send it to your chosen LLM endpoint
-              (DeepSeek, Claude, local model, etc.). margin doesn't log or store anything on the cloud.
-            </p>
-          </div>
-        </div>
-        <div class="faq-item">
-          <button class="faq-toggle" aria-expanded="false">
-            <span class="faq-question">Which models work best?</span>
-            <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <div class="faq-panel">
-            <p class="faq-answer">
-              Lightweight instruction-tuned models through Ollama, LM Studio, or any OpenAI-compatible endpoint
-              work well, and larger models work too. Prefer your own subscription instead? Bring OpenCode,
-              Claude Code, Codex, or Antigravity — margin will drive the agent directly.
-            </p>
-          </div>
-        </div>
-        <div class="faq-item">
-          <button class="faq-toggle" aria-expanded="false">
-            <span class="faq-question">Does it work with Obsidian / my existing setup?</span>
-            <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <div class="faq-panel">
-            <p class="faq-answer">
-              Yes — point the workspace directory in Settings at your vault or folder and it loads as-is.
-              Obsidian vaults, exported Notion docs, personal folders: if it's markdown files in a folder,
-              it works. No export needed.
-            </p>
-          </div>
-        </div>
-        <div class="faq-item">
-          <button class="faq-toggle" aria-expanded="false">
-            <span class="faq-question">How is this different from AI / code editors?</span>
-            <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14" /></svg>
-          </button>
-          <div class="faq-panel">
-            <p class="faq-answer">
-              Code editors treat prose like code. margin is Markdown-native out of the box, open source, and
-              private by default — run a local LLM, plug in any endpoint, or drive your own agent subscription,
-              with every change landing as a diff you accept or reject.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="footer-section fade-in-up">
-      <div class="footer-container">
-        <div class="footer-brand">
-          <img src="assets/logo.png" alt="margin logo" class="footer-logo-img">
-          <span class="footer-separator">|</span>
-          <span class="footer-tagline">Local-first writing studio</span>
-        </div>
-        <div class="footer-links">
-          <a class="footer-x-link" href="https://x.com/pnxshy" target="_blank" rel="noopener" aria-label="Pranam on X">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-            </svg>
-          </a>
-        </div>
-      </div>
-    </footer>
-  </main>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-  <script src="assets/app.js"></script>
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+<script type="module">
+  // #flow: the demo plays the open step's part of the recording once, over that step's still,
+  // then holds with a Replay button in the corner.
+  const flow = document.querySelector('#flow');
+  const video = flow?.querySelector('.mo-pc__video');
+  if (video) {
+    const segments = [[4.2, 11.8], [14.2, 25.8], [26.0, 27.6]];
+    const steps = [...flow.querySelectorAll('.mo-pc__step')];
+    const frame = flow.querySelector('.mo-pc__visuals');
+    const replay = flow.querySelector('.mo-pc__replay');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    let index = -1, inView = false, seeking = false, done = false;
+    video.muted = true;
+    const start = () => {
+      if (index < 0) return;
+      seeking = true;
+      done = false;
+      replay.hidden = true;
+      video.classList.remove('is-done');
+      video.currentTime = segments[index][0];
+    };
+    const sync = () => {
+      const i = steps.findIndex(s => s.classList.contains('is-on'));
+      if (i < 0) { video.pause(); return; }
+      if (i !== index) { index = i; start(); }
+      if (inView && !reduce.matches && !done) video.play().catch(() => {});
+      else video.pause();
+    };
+    video.addEventListener('seeked', () => { seeking = false; });
+    video.addEventListener('timeupdate', () => {
+      const seg = segments[index];
+      if (!seg) return;
+      if (seeking && video.currentTime > seg[0] - 0.5 && video.currentTime < seg[1]) seeking = false;
+      if (seeking) return;
+      if (video.currentTime >= seg[1]) {
+        video.pause();
+        done = true;
+        video.classList.add('is-done');
+        replay.hidden = false;
+      } else if (video.currentTime < seg[0] - 0.5) {
+        start();
+      }
+    });
+    video.addEventListener('playing', () => video.classList.add('is-playing'));
+    video.addEventListener('pause', () => video.classList.remove('is-playing'));
+    replay.addEventListener('click', () => { start(); video.play().catch(() => {}); });
+    new IntersectionObserver(entries => { inView = entries[0].isIntersecting; sync(); }, { threshold: 0.25 }).observe(frame);
+    new MutationObserver(sync).observe(steps[0].parentElement, { attributes: true, attributeFilter: ['class'], subtree: true });
+    reduce.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); else sync(); });
+    sync();
+  }
+</script>
 </body>
-
 </html>

@@ -1,51 +1,145 @@
+@import url('https://fonts.googleapis.com/css2?family=SUSE:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap');
+
+/* The margin docs, in the same system as the landing page: lunar grey and
+   bronze, SUSE for text and headings, JetBrains Mono for code. Dark only. */
 :root {
-    --vp-font-family-base: 'Geist', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    --vp-font-family-mono: 'JetBrains Mono', monospace;
-    --vp-c-brand-1: #734f2d;
-    /* margin accent oak brown */
-    --vp-c-brand-2: #8B6F47;
-    --vp-c-bg: #F3EFEA;
-    /* Sandstone bone canvas */
-    --vp-c-bg-soft: #FAF9F6;
-    --vp-c-bg-alt: #FAF9F6;
-    --vp-sidebar-bg-color: #FAF9F6;
-    --vp-sidebar-width: 180px;
-    --vp-c-border: #E5E2DA;
-    --vp-c-text-1: #2F3437;
-    --vp-c-text-2: #787774;
-}
+    --vp-font-family-base: 'SUSE', system-ui, sans-serif;
+    --vp-font-family-mono: 'JetBrains Mono', ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
-.dark {
-    --vp-c-brand-1: #B0895C;
-    --vp-c-brand-2: #C4A27A;
-    --vp-c-bg: #1C1A16;
-    --vp-c-bg-soft: #25231E;
-    --vp-c-bg-alt: #25231E;
-    --vp-sidebar-bg-color: #25231E;
-    --vp-c-border: #3C3831;
-    --vp-c-text-1: #D9D3C8;
-    --vp-c-text-2: #968F83;
-}
+    --vp-c-bg: #111111;
+    --vp-c-bg-alt: #0c0c0c;
+    --vp-c-bg-soft: #1c1c1c;
+    --vp-c-bg-elv: #1c1c1c;
+    --vp-sidebar-bg-color: #111111;
+    --vp-sidebar-width: 232px;
 
-h1,
-h2,
-h3,
-h4 {
-    font-family: 'Instrument Serif', Georgia, serif !important;
-    font-weight: 400 !important;
-    letter-spacing: -0.01em;
-}
+    --vp-c-text-1: #f2f2f2;
+    --vp-c-text-2: #b4b4b4;
+    --vp-c-text-3: #8f8f8f;
 
-/* Sidebar text: undo serif font from h1-h4 rule */
-.VPSidebarItem .text {
-    font-family: var(--vp-font-family-base) !important;
-    letter-spacing: normal !important;
+    --vp-c-border: #2a2a2a;
+    --vp-c-divider: #242424;
+    --vp-c-gutter: #111111;
+
+    --vp-c-brand-1: #a08672;
+    --vp-c-brand-2: #b79b85;
+    --vp-c-brand-3: #8a715f;
+    --vp-c-brand-soft: rgba(160, 134, 114, 0.16);
+
+    --vp-c-default-1: #b4b4b4;
+    --vp-c-default-2: #f2f2f2;
+    --vp-c-default-3: #8f8f8f;
+    --vp-c-default-soft: rgba(242, 242, 242, 0.08);
+
+    --vp-c-tip-1: #a08672;
+    --vp-c-tip-soft: rgba(160, 134, 114, 0.14);
+
+    --vp-c-code-bg: #0a0a0a;
+    --vp-c-code-text: #e6e6e6;
+    --vp-code-block-bg: #0a0a0a;
+    --vp-code-line-highlight-color: rgba(160, 134, 114, 0.14);
+    --vp-code-copy-code-bg: #1c1c1c;
+    --vp-code-copy-code-hover-bg: #262626;
+
+    --vp-button-brand-border: transparent;
+    --vp-button-brand-text: #111111;
+    --vp-button-brand-bg: #a08672;
+    --vp-button-brand-hover-border: transparent;
+    --vp-button-brand-hover-text: #111111;
+    --vp-button-brand-hover-bg: #b79b85;
+    --vp-button-brand-active-border: transparent;
+    --vp-button-brand-active-text: #111111;
+    --vp-button-brand-active-bg: #8a715f;
+
+    --vp-button-alt-border: #2a2a2a;
+    --vp-button-alt-text: #f2f2f2;
+    --vp-button-alt-bg: #1c1c1c;
+    --vp-button-alt-hover-border: #3a3a3a;
+    --vp-button-alt-hover-text: #ffffff;
+    --vp-button-alt-hover-bg: #262626;
+
+    --vp-input-border-color: #2a2a2a;
+    --vp-input-bg-color: #1c1c1c;
+    --vp-input-switch-bg-color: #8f8f8f;
+
+    --vp-custom-block-tip-border: #a08672;
+    --vp-custom-block-tip-text: #f2f2f2;
+    --vp-custom-block-tip-bg: rgba(160, 134, 114, 0.12);
+    --vp-custom-block-warning-border: #c9a76a;
+    --vp-custom-block-warning-bg: rgba(201, 167, 106, 0.12);
+    --vp-custom-block-danger-border: #c97a6a;
+    --vp-custom-block-danger-bg: rgba(201, 122, 106, 0.12);
 }
 
 html {
     overflow-y: scroll;
 }
 
-.dark img[src*="logo"] {
-    filter: invert(1);
+/* one type system: SUSE carries the headings too */
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--vp-font-family-base) !important;
+    font-weight: 500 !important;
+    letter-spacing: -0.03em;
+}
+
+.vp-doc h1 { letter-spacing: -0.035em; }
+.vp-doc h2, .vp-doc h3 { letter-spacing: -0.025em; }
+
+.VPSidebarItem .text {
+    font-family: var(--vp-font-family-base) !important;
+    letter-spacing: normal !important;
+}
+
+.VPSidebarItem.is-active > .item > .link > .text,
+.VPSidebarItem.is-active > .item > .text {
+    color: var(--vp-c-brand-1);
+}
+
+/* the nav is the same opaque bar as the landing page */
+.VPNav,
+.VPNavBar {
+    background-color: var(--vp-c-bg);
+}
+
+.VPNavBar.has-sidebar .content {
+    background-color: var(--vp-c-bg);
+}
+
+.VPNavBar {
+    border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.VPSidebar {
+    border-right: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc a {
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.vp-doc div[class*='language-'] {
+    border: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc table {
+    display: table;
+    width: 100%;
+}
+
+.vp-doc th {
+    background: var(--vp-c-bg-soft);
+    font-weight: 500;
+}
+
+/* the search dialog and the local nav take the same surfaces */
+.DocSearch,
+.VPLocalSearchBox {
+    --vp-c-bg: #111111;
+}
+
+@media (min-width: 1440px) {
+    .VPDoc .content-container {
+        max-width: 780px;
+    }
 }
