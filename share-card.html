@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>margin link preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=SUSE:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { background: #111; color: #f2f2f2; font-family: "SUSE", system-ui, sans-serif; position: relative; }
+  .brand { position: absolute; left: 48px; top: 40px; font-size: 24px; font-weight: 600; letter-spacing: -0.03em; }
+  .copy { position: absolute; left: 48px; top: 148px; width: 350px; }
+  h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 1.06; letter-spacing: -0.035em; }
+  p { margin: 20px 0 0; max-width: 340px; font-size: 18px; line-height: 1.45; color: #a8a8a8; }
+  .foot { position: absolute; left: 48px; bottom: 40px; font-size: 16px; color: #a08672; }
+  .url { position: absolute; right: 48px; bottom: 40px; font-size: 16px; color: #a08672; }
+  .window { position: absolute; right: 48px; top: 120px; width: 740px; border: 1px solid #333; border-radius: 14px; overflow: hidden; box-shadow: 0 32px 64px -24px #000; }
+  .window img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+  <div class="brand">mrgn</div>
+  <div class="copy">
+    <h1>AI writing<br>studio for<br>novelists</h1>
+    <p>local-first. plain markdown chapters become context, and every ai edit arrives as a diff you accept or reject.</p>
+  </div>
+  <div class="foot">local-first · agpl-3.0 · v1.3</div>
+  <div class="url">github.com/prxshetty/margin</div>
+  <div class="window"><img src="assets/web/og-window.png" alt="" width="1265" height="546"></div>
+</body>
+</html>
