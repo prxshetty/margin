@@ -1,0 +1,27 @@
+[
+  {
+    "check": "text-only",
+    "target": "section#questions",
+    "reason": "The client asked to drop the picture from the Questions panel; the FAQ list is the section's content and it needs no visual."
+  },
+  {
+    "check": "dark-ground",
+    "target": "section.hero.hero--window > div.wrap > div.hero-text.grid > div.ui.app",
+    "reason": "The app window is the real dark-mode interface on the page's dark ground; its own border and shadow set it apart, and a light ground behind it would not be the product."
+  },
+  {
+    "check": "cta",
+    "target": "main#top > section.hero.hero--window",
+    "reason": "The client asked to keep the hero free of buttons and links; the Install action stays in the header."
+  },
+  {
+    "check": "cta",
+    "target": "section#questions",
+    "reason": "The client asked to drop the lone Install button from the footer close; the Install action stays in the header."
+  },
+  {
+    "check": "section-gaps",
+    "target": "section#questions / footer#contact",
+    "reason": "The footer is deliberately spare after the client asked to remove its solo Install button, leaving more ground before the closing wordmark."
+  }
+]
