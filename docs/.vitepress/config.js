@@ -1,9 +1,10 @@
 export default {
+    appearance: false,
     title: 'margin',
     description: 'Notes in the margin of your manuscript',
     base: '/margin/docs/',
     themeConfig: {
-        logo: '/logo.png',
+        logo: '/logo-white.png',
         siteTitle: false,
         socialLinks: [
             { icon: 'github', link: 'https://github.com/prxshetty/margin' }
