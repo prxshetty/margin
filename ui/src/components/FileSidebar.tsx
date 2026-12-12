@@ -1428,25 +1428,29 @@ export function FileSidebar({
                 </div>
               )}
             </div>
-            {/* Diff toggle: baseline selection lives in the pill under the
-                search row (diff mode only) — no button pops in beside this. */}
-            <button
-              data-testid="diff-toggle"
-              onClick={() => {
-                setShowBaselineMenu(false)
-                void onToggleDiff?.()
-              }}
-              aria-label="Toggle diff mode"
-              aria-pressed={diffMode}
-              data-tip="Toggle diff mode"
-              className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
-                diffMode
-                  ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
-                }`}
-            >
-              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+            {/* Diff toggle: git-only. Non-git workspaces use shadow snapshots
+                for restore, but there is no diff mode without a real baseline.
+                Baseline selection lives in the pill under the search row
+                (diff mode only) — no button pops in beside this. */}
+            {isGitWorkspace && (
+              <button
+                data-testid="diff-toggle"
+                onClick={() => {
+                  setShowBaselineMenu(false)
+                  void onToggleDiff?.()
+                }}
+                aria-label="Toggle diff mode"
+                aria-pressed={diffMode}
+                data-tip="Toggle diff mode"
+                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                  diffMode
+                    ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                  }`}
+              >
+                <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            )}
             <PanelsControl
               variant="sidebar"
               filesOpen={Boolean(filesPanelOpen)}

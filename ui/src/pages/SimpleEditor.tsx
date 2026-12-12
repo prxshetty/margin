@@ -574,6 +574,9 @@ export default function SimpleEditor() {
     const store = useEditorStore.getState()
     const path = targetPath ?? store.currentFilePath
     if (!path) return
+    // Diff mode is git-only: non-git workspaces have shadow snapshots for
+    // restore, but no real baseline to review against.
+    if (!store.isGitWorkspace) return
     // Never render one file's baseline against another file's text: swap the
     // stale diff for this file before the async probe below, but keep the
     // chosen baseline (source/ref) so the baseline dropdown doesn't unmount
@@ -691,6 +694,7 @@ export default function SimpleEditor() {
   }, [isGitWorkspace])
 
   const handleToggleDiffMode = useCallback(() => {
+    if (!isGitWorkspace) return
     if (diffMode) {
       setDiffMode(false)
       setDiffState(null)
@@ -698,7 +702,13 @@ export default function SimpleEditor() {
       setDiffMode(true)
       void handleOpenDiff()
     }
-  }, [diffMode, handleOpenDiff, setDiffMode])
+  }, [diffMode, handleOpenDiff, isGitWorkspace, setDiffMode])
+
+  // A workspace switch can leave diff mode active while the new folder has no
+  // git baseline. Drop out instead of showing a shadow-snapshot diff.
+  useEffect(() => {
+    if (diffMode && !isGitWorkspace) setDiffMode(false)
+  }, [diffMode, isGitWorkspace, setDiffMode])
 
   // Esc exits diff mode (the commit popup consumes the first Esc).
   useEffect(() => {
