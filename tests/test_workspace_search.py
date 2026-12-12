@@ -123,6 +123,28 @@ def test_search_cache_bounded_pruned_and_survives_unrelated_save(workspace):
         del storage._search_cache_max_bytes
 
 
+def test_search_concurrent_calls_do_not_raise(workspace):
+    from concurrent.futures import ThreadPoolExecutor
+
+    storage._search_cache_max_bytes = 2_000  # force evictions under contention
+    errors = []
+
+    def run(q):
+        try:
+            for _ in range(25):
+                result = storage.search_workspace(q)
+                assert result["files"], q
+        except Exception as e:  # noqa: BLE001 - collected and asserted below
+            errors.append(e)
+
+    try:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            list(ex.map(run, ["streetlamps", "hero"] * 8))
+    finally:
+        del storage._search_cache_max_bytes
+    assert errors == []
+
+
 def test_search_empty_query_returns_no_results(workspace):
     res = client.get("/api/workspace/search", params={"q": "  "})
 

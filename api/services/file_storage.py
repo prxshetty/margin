@@ -5,6 +5,7 @@ import re
 import shutil
 import logging
 import tempfile
+import threading
 import time
 import subprocess
 import warnings
@@ -619,6 +620,7 @@ class FileStorageService:
         self.outputs_dir = self.workspace_dir / "outputs"
         # Search cache: (workspace, path) -> (mtime_ns, size, content, lowered)
         self._search_cache = {}
+        self._search_cache_lock = threading.Lock()
         self.load_settings()
 
     def load_settings(self):
@@ -921,8 +923,9 @@ class FileStorageService:
         workspace_key = str(self.workspace_dir.resolve())
         # Prune cache entries for files no longer listed (deletes/renames).
         listed = {(workspace_key, f["path"]) for f in files}
-        for key in [k for k in self._search_cache if k[0] == workspace_key and k not in listed]:
-            del self._search_cache[key]
+        with self._search_cache_lock:
+            for key in [k for k in list(self._search_cache) if k[0] == workspace_key and k not in listed]:
+                del self._search_cache[key]
         max_cache_bytes = getattr(self, "_search_cache_max_bytes", 32_000_000)
 
         def _content_for(f):
@@ -938,23 +941,25 @@ class FileStorageService:
                 st = None
             if st is not None and st.st_size <= 1_000_000:
                 cache_key = (workspace_key, f["path"])
-                cached = self._search_cache.pop(cache_key, None)
-                if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
-                    self._search_cache[cache_key] = cached  # mark recent
-                    return cached[2], cached[3]
+                with self._search_cache_lock:
+                    cached = self._search_cache.pop(cache_key, None)
+                    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                        self._search_cache[cache_key] = cached  # mark recent
+                        return cached[2], cached[3]
                 try:
                     content = self.read_input_file(f["path"])
                 except Exception:
                     content = ""
                 lowered = content.lower()
-                self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
-                total = sum(len(v[2]) + len(v[3]) for v in self._search_cache.values())
-                while total > max_cache_bytes and len(self._search_cache) > 1:
-                    oldest_key = next(iter(self._search_cache))
-                    if oldest_key == cache_key:
-                        break
-                    old = self._search_cache.pop(oldest_key)
-                    total -= len(old[2]) + len(old[3])
+                with self._search_cache_lock:
+                    self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
+                    total = sum(len(v[2]) + len(v[3]) for v in self._search_cache.values())
+                    while total > max_cache_bytes and len(self._search_cache) > 1:
+                        oldest_key = next(iter(self._search_cache))
+                        if oldest_key == cache_key:
+                            break
+                        old = self._search_cache.pop(oldest_key)
+                        total -= len(old[2]) + len(old[3])
                 return content, lowered
             if st is None:
                 try:
@@ -1011,6 +1016,8 @@ class FileStorageService:
                     "match_count": match_count,
                 })
 
+        name_results.sort(key=lambda r: r["path"].lower())
+        content_results.sort(key=lambda r: r["path"].lower())
         return {"query": (query or "").strip(), "folders": folders[:30], "files": (name_results + content_results)[:50]}
 
     def _safe_resolve(self, path: str) -> Path:
