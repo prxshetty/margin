@@ -23,7 +23,6 @@ export default {
                             { text: 'Images', link: '/configuration/images' },
                             { text: 'General', link: '/configuration/general' },
                             { text: 'Appearance', link: '/configuration/appearance' },
-                            { text: 'Editor', link: '/configuration/editor' },
                             { text: 'Context', link: '/configuration/context' },
                             { text: 'Endpoints', link: '/configuration/endpoints' },
                             { text: 'Harnesses', link: '/configuration/harnesses' },
