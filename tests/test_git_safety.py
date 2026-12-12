@@ -7,6 +7,7 @@ Regression tests for two review findings on PR #15:
   when the workspace is a subfolder of it.
 """
 import subprocess
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,9 +33,11 @@ def parent_repo(tmp_path, monkeypatch):
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "user.email", "t@example.com")
     _git(repo, "config", "user.name", "Tester")
-    (ws / "ch*.md").write_text("glob file v1\n", encoding="utf-8")
+    if sys.platform != "win32":  # NTFS forbids '*' in filenames
+        (ws / "ch*.md").write_text("glob file v1\n", encoding="utf-8")
     (ws / "ch1.md").write_text("sibling v1\n", encoding="utf-8")
     (ws / "Draft [v2].md").write_text("draft v1\n", encoding="utf-8")
+    (ws / "Draft v.md").write_text("draft sibling v1\n", encoding="utf-8")
     (repo / "outside.md").write_text("outside v1\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "initial")
@@ -42,6 +45,7 @@ def parent_repo(tmp_path, monkeypatch):
     return repo, ws
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="NTFS forbids '*' in filenames")
 def test_stage_glob_filename_only_stages_itself(parent_repo):
     repo, ws = parent_repo
     (ws / "ch*.md").write_text("glob file v2\n", encoding="utf-8")
@@ -57,7 +61,8 @@ def test_stage_glob_filename_only_stages_itself(parent_repo):
 def test_stage_bracket_filename_only_stages_itself(parent_repo):
     repo, ws = parent_repo
     (ws / "Draft [v2].md").write_text("draft v2\n", encoding="utf-8")
-    (ws / "ch1.md").write_text("sibling v2\n", encoding="utf-8")
+    # As a glob, "[v2]" matches the single char in this sibling's name.
+    (ws / "Draft v.md").write_text("draft sibling v2\n", encoding="utf-8")
 
     res = client.post("/api/workspace/stage", json={"path": "Draft [v2].md"})
     assert res.status_code == 200, res.text
@@ -66,6 +71,7 @@ def test_stage_bracket_filename_only_stages_itself(parent_repo):
     assert staged == ["ws/Draft [v2].md"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="NTFS forbids '*' in filenames")
 def test_restore_glob_filename_leaves_siblings_untouched(parent_repo):
     repo, ws = parent_repo
     (ws / "ch*.md").write_text("glob file v2\n", encoding="utf-8")
