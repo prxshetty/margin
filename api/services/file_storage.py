@@ -1250,6 +1250,7 @@ class FileStorageService:
             raise ValueError("Invalid folder name")
         if not re.fullmatch(r"[a-z0-9_-]+", new_name):
             raise ValueError("Invalid folder name")
+        _validate_leaf_name(new_name, kind="folder")
         if new_name == old_path.name:
             return {
                 "name": old_path.name,

@@ -99,6 +99,7 @@ def test_commit_all_scoped_to_workspace_subdir(parent_repo):
 
 
 def test_leading_colon_names_rejected(parent_repo):
+    _repo, ws = parent_repo
     res = client.post("/api/workspace/files", json={"folder": "", "name": ":colon.md", "content": "x\n"})
     assert res.status_code == 400, res.text
 
@@ -110,6 +111,10 @@ def test_leading_colon_names_rejected(parent_repo):
     # Folder segments are held to the same rule.
     res = client.post("/api/workspace/files", json={"folder": ":bad", "name": "x.md", "content": "x\n"})
     assert res.status_code == 400, res.text
+
+    (ws / "chapters").mkdir(exist_ok=True)
+    with pytest.raises(ValueError):
+        storage.rename_folder("chapters", ":bad")
 
 
 def test_commit_all_nothing_to_commit_is_friendly(parent_repo):
