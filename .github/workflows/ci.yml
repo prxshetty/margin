@@ -6,7 +6,7 @@ on:
     paths-ignore:
       - "stats/**"
   pull_request:
-    branches: ["main", "stack/**"]
+    branches: ["main"]
     paths-ignore:
       - "stats/**"
 
