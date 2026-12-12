@@ -273,6 +273,18 @@ def get_input_files():
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 
+@router.get("/search")
+def search_workspace_files(q: str = ""):
+    try:
+        return storage.search_workspace(q)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
 @router.get("/files/{path:path}")
 def read_input_file(path: str):
     try:

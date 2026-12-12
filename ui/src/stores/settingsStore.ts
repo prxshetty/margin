@@ -25,6 +25,7 @@ export interface AppSettings {
   theme?: 'light' | 'dark' | 'system'
   theme_family?: 'sand' | 'notion' | 'sage' | 'blue' | 'rose'
   text_style?: 'system' | 'editorial' | 'manuscript' | 'technical' | 'warm'
+  paragraph_spacing?: 'compact' | 'normal' | 'relaxed'
   editor_stats?: 'words' | 'characters' | 'both' | 'none'
   planner_include_outline?: boolean
   linked_workspace_dir?: string | null
@@ -52,6 +53,13 @@ export interface AppSettings {
   /** Reserved for a future reference-image mapping; v1 ignores it. */
   image_comfy_negative_map?: { nodeId: string; input: string } | null
   show_file_action_labels?: boolean
+}
+
+export type ParagraphSpacing = NonNullable<AppSettings['paragraph_spacing']>
+
+/** Missing or unknown persisted values keep today's look ('normal'). */
+export function resolveParagraphSpacing(value: unknown): ParagraphSpacing {
+  return value === 'compact' || value === 'normal' || value === 'relaxed' ? value : 'normal'
 }
 
 interface SettingsState {

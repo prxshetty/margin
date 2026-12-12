@@ -1,5 +1,6 @@
 import React, { useRef, useEffect } from 'react'
-import { Trash2, AlertTriangle, Loader2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Loader2 } from 'lucide-react'
 
 interface DeleteConfirmModalProps {
   isOpen: boolean
@@ -11,6 +12,9 @@ interface DeleteConfirmModalProps {
   isModified?: boolean
   isStagedRename?: boolean
   isDeleting?: boolean
+  /** Overrides the generated warning text (e.g. folder deletions). */
+  description?: string
+  confirmLabel?: string
 }
 
 export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
@@ -23,6 +27,8 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
   isModified = false,
   isStagedRename = false,
   isDeleting = false,
+  description,
+  confirmLabel = 'Delete',
 }) => {
   const confirmRef = useRef<HTMLButtonElement>(null)
 
@@ -78,25 +84,23 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
     if (!isDeleting) onConfirm()
   }
 
-  return (
+  // Portaled: rendered inside the sidebar's transformed slide wrapper,
+  // `fixed` would otherwise be trapped to the sidebar box instead of the
+  // viewport, breaking the centered overlay.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fade-in">
-      <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-md w-full p-5 space-y-4 text-[var(--text)]">
-        <div className="flex items-start gap-3">
-          <div className="p-2 rounded-full bg-[var(--danger-bg)] text-[var(--danger)] shrink-0">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-[var(--text-heading)]">
-              Delete {fileName}?
-            </h3>
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              {getWarningText()}
-            </p>
-          </div>
+      <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-sm w-full p-4 space-y-3 text-[var(--text)]">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold text-[var(--text-heading)]">
+            Delete {fileName}?
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            {description ?? getWarningText()}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
@@ -117,15 +121,13 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
                   <span>Deleting...</span>
                 </>
               ) : (
-                <>
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete File</span>
-                </>
+                <span>{confirmLabel}</span>
               )}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

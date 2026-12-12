@@ -1,6 +1,7 @@
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import { createPortal } from 'react-dom'
+import { PluginKey } from '@tiptap/pm/state'
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom'
 import StarterKit from '@tiptap/starter-kit'
 import { useEditorStore } from '../../stores/editorStore'
@@ -13,6 +14,8 @@ import { SlashMenuView } from './SlashMenu'
 import { computeSlash } from './slashQuery'
 import type { SlashMenuHandle } from './SlashMenu'
 import { AiDiffHighlightExtension } from './AiDiffHighlightExtension'
+import { ReviewHighlightExtension, reviewHighlightPluginKey } from './ReviewHighlightExtension'
+import { useReviewStore } from '../../stores/reviewStore'
 import { reapplyHarnessHighlight } from '../../lib/applyHarnessResult'
 import {
   importImageFromUrl,
@@ -204,6 +207,7 @@ export function NovelEditor({
       MarginImage,
       Markdown.configure({ html: false, tightLists: true }),
       AiDiffHighlightExtension,
+      ReviewHighlightExtension,
     ],
     // Feed raw markdown — the Markdown extension parses it natively
     content: content || '',
@@ -221,15 +225,30 @@ export function NovelEditor({
         useEditorStore.getState().setManifestIssues(curPath, issues)
       }
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
       if (isDeleted || !editor.isEditable) return
       // Only propagate changes that come from the USER typing, not from us.
       if (isProgrammaticUpdateRef.current) return
       const activePath = useEditorStore.getState().currentFilePath
       if (activePath !== lastPathRef.current) return
 
-      // Auto-accept AI edits if the user types
-      if (aiPendingEdit) {
+      // Undo/redo rewinds the document past recorded review decisions (e.g.
+      // Ctrl+Z after a Reject brings the suggestion back). Decisions no
+      // longer describe the text, so reset them to pending and let the
+      // decoration layer re-derive marks from the restored document.
+      const histMeta = transaction.getMeta(new PluginKey('history')) as { redo?: boolean } | undefined
+      if (histMeta && useEditorStore.getState().diffMode) {
+        const reviewState = useReviewStore.getState()
+        if (reviewState.activeKey) {
+          reviewState.updateReview(reviewState.activeKey, { decisions: {} })
+        }
+      }
+
+      // Legacy API-mode edits are implicitly accepted when the user types.
+      // A harness review is different: its decisions are hunk-level and its
+      // pending edit must stay set (the guard blocks switches/saves) until the
+      // review is written, even if the reviewer keeps typing.
+      if (aiPendingEdit && !aiPendingEdit.harness) {
         setAiPendingEdit(null)
         isProgrammaticUpdateRef.current = true
         editor.commands.clearAiHighlight()
@@ -307,6 +326,17 @@ export function NovelEditor({
       },
     },
   })
+
+  // Review decorations live outside the doc: refresh them when diff mode,
+  // the active review, or the open file changes (doc changes recompute in
+  // the plugin itself).
+  const diffMode = useEditorStore((s) => s.diffMode)
+  const reviewActiveKey = useReviewStore((s) => s.activeKey)
+  const reviews = useReviewStore((s) => s.reviews)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return
+    editor.view.dispatch(editor.state.tr.setMeta(reviewHighlightPluginKey, { action: 'refresh' }))
+  }, [editor, diffMode, reviewActiveKey, reviews, currentFilePath])
 
   useEffect(() => {
     if (editor) {

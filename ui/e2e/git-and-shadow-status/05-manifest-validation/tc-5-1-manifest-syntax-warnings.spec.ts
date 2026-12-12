@@ -12,7 +12,7 @@ test.describe('Group 5: Manifest Validation - TC-5.1 Real-Time Manifest Syntax W
     await typeInEditor(page, '\n\nMalformed raw text line without separator')
     await saveActiveDocument(page)
     // Click outside editor to trigger onBlur manifest validation
-    await page.locator('.editor-bottom-bar').click().catch(() => {})
+    await page.locator('button[title="Switch workspace"]').click().catch(() => {})
     await pace(page, 1000)
 
     // Verify amber AlertTriangle icon appears next to CHAPTERS.md in sidebar

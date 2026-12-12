@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { RotateCcw, AlertTriangle, Loader2 } from 'lucide-react'
 import { API_BASE } from '../lib/api'
 import type { FileStatus } from '../stores/editorStore'
@@ -173,7 +174,9 @@ export const RestoreConfirmModal: React.FC<RestoreConfirmModalProps> = ({
     isGitWorkspace
   )
 
-  return (
+  // Portaled: `fixed` must resolve against the viewport, not any
+  // transformed ancestor (e.g. the sidebar slide wrapper).
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fade-in">
       <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-lg w-full p-5 space-y-4 text-[var(--text)]">
         <div className="flex items-start gap-3">
@@ -298,6 +301,7 @@ export const RestoreConfirmModal: React.FC<RestoreConfirmModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

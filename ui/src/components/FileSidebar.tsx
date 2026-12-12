@@ -5,25 +5,32 @@ import {
   Loader,
   Check,
   ChevronDown,
+  FileDiff,
   FilePlus,
   FolderPlus,
   MoreHorizontal,
   Pencil,
   Trash2,
   Plus,
-  FolderSync,
   AlertTriangle,
+  ArrowUp,
+  GitCommitHorizontal,
+  RotateCcw,
+  Search,
+  Undo2,
+  X,
 } from 'lucide-react'
-import { useEditorStore, type FileEntry, type ApiFileItem } from '../stores/editorStore'
+import { useEditorStore, type FileEntry, type ApiFileItem, type FileStatus } from '../stores/editorStore'
 import { useSettingsStore } from '../stores/settingsStore'
+import { PanelsControl } from './PanelsControl'
 import { toast } from '../stores/toastStore'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy } from '../lib/aiRunGuard'
+import { countReview, diffHunks } from '../lib/diffReview'
 import { prepareWorkspaceSwitch, detachOpenFile } from '../lib/workspaceSwitch'
-import { refreshWorkspaceStatus, normalizeMarkdownText, syncManifestFile } from '../lib/workspaceStatus'
+import { refreshWorkspaceStatus, refreshDiffBase, normalizeMarkdownText, syncManifestFile } from '../lib/workspaceStatus'
 import { formatManifestTooltip, isManifestPath } from '../lib/manifestValidator'
 import { DeleteConfirmModal } from './DeleteConfirmModal'
-import { RenameModal } from './RenameModal'
 import { CreateFileModal } from './CreateFileModal'
 
 interface FolderNode {
@@ -42,10 +49,40 @@ interface FileNode {
 
 type TreeNode = FolderNode | FileNode
 
+interface WorkspaceSearchFile {
+  name: string
+  path: string
+  match_type: 'name' | 'content' | 'both'
+  snippet: string | null
+  line: number | null
+  match_count: number
+}
+
+interface WorkspaceSearchFolder {
+  name: string
+  path: string
+}
+
+interface WorkspaceSearchResponse {
+  query: string
+  folders: WorkspaceSearchFolder[]
+  files: WorkspaceSearchFile[]
+}
+
 const TREE_BASE_PADDING = 6
 const TREE_GUIDE_OFFSET = 7
 const TREE_GUIDE_LINE = 'bg-[var(--text-muted)]/70'
-const TREE_HOVER_GAP = 4
+const TREE_HOVER_GAP = 2
+
+const CHANGED_STATUSES: ReadonlySet<string> = new Set([
+  'unstaged_modified',
+  'staged',
+  'staged_modified',
+  'staged_renamed',
+  'staged_renamed_modified',
+  'staged_deleted',
+  'unstaged_deleted',
+])
 
 function buildTree(files: FileEntry[]): TreeNode[] {
   const rootNodes: TreeNode[] = []
@@ -175,6 +212,110 @@ function CtxItem({ icon, label, title, danger, onClick }: {
   )
 }
 
+// Status indicators pair a distinct shape with a tooltip and an accessible
+// label, so no status is communicated by color alone. Kept pure so the status
+// semantics can be unit-tested without rendering the tree.
+export type StatusIndicator = {
+  shape: 'dot' | 'ring' | 'ring-dot' | 'diamond' | 'square'
+  label: string
+  short: string
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- pure helper kept beside the row that uses it
+export function getStatusIndicator(status: FileStatus | string | undefined, isDeleted: boolean): StatusIndicator | null {
+  if (isDeleted || status === 'staged_deleted' || status === 'unstaged_deleted') {
+    return { shape: 'square', label: 'Deletion detected', short: 'Deleted' }
+  }
+  switch (status) {
+    case 'unstaged_modified':
+      return { shape: 'dot', label: 'Unstaged changes', short: 'Modified' }
+    case 'staged':
+      return { shape: 'ring', label: 'Staged changes', short: 'Staged' }
+    case 'staged_modified':
+      return { shape: 'ring-dot', label: 'Staged and unstaged changes', short: 'Staged + modified' }
+    case 'staged_renamed':
+    case 'staged_renamed_modified':
+      return { shape: 'diamond', label: 'Rename detected', short: 'Renamed' }
+    default:
+      return null
+  }
+}
+
+function StatusIndicatorBadge({ indicator }: { indicator: StatusIndicator }) {
+  return (
+    <span
+      role="img"
+      aria-label={indicator.label}
+      data-tip={indicator.label}
+      data-status-short={indicator.short}
+      className="flex items-center justify-center w-3.5 h-3.5 shrink-0"
+    >
+      {indicator.shape === 'dot' && (
+        <span aria-hidden="true" className="w-[7px] h-[7px] rounded-full bg-[var(--accent-brown)]" />
+      )}
+      {indicator.shape === 'ring' && (
+        <span aria-hidden="true" className="w-[8px] h-[8px] rounded-full border-[1.5px] border-[var(--accent-green)]" />
+      )}
+      {indicator.shape === 'ring-dot' && (
+        <span aria-hidden="true" className="relative w-[9px] h-[9px] rounded-full border-[1.5px] border-[var(--accent-green)]">
+          <span className="absolute inset-[1.5px] rounded-full bg-[var(--accent-brown)]" />
+        </span>
+      )}
+      {indicator.shape === 'diamond' && (
+        <span aria-hidden="true" className="w-[7px] h-[7px] rounded-[1px] rotate-45 border-[1.5px] border-[var(--text-secondary)]" />
+      )}
+      {indicator.shape === 'square' && (
+        <span aria-hidden="true" className="w-[8px] h-[8px] rounded-[1px] border-[1.5px] border-[var(--danger)]" />
+      )}
+    </span>
+  )
+}
+
+type InlineRenameTarget = {
+  path: string
+  name: string
+  kind: 'file' | 'folder'
+}
+
+type InlineRenameProps = {
+  target: InlineRenameTarget | null
+  value: string
+  onChange: (value: string) => void
+  onCommit: () => void
+  onCancel: () => void
+  onBlurCancel: () => void
+  isRenaming: boolean
+}
+
+function InlineRenameInput({ rename, label }: { rename: InlineRenameProps; label: string }) {
+  return (
+    <input
+      data-testid="inline-rename-input"
+      autoFocus
+      value={rename.value}
+      disabled={rename.isRenaming}
+      aria-label={label}
+      title="Enter to save · Escape to cancel"
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => rename.onChange(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          rename.onCommit()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          rename.onCancel()
+        }
+      }}
+      onBlur={rename.onBlurCancel}
+      className="min-w-0 flex-1 h-5 px-1 rounded-[4px] bg-[var(--bg-input)] border border-[var(--accent-brown)] text-[11px] text-[var(--text-heading)] outline-none focus:ring-1 focus:ring-[var(--assist-focus-ring)] disabled:opacity-60"
+    />
+  )
+}
+
 async function syncAfterFileDelete(
   path: string,
   isActive: boolean,
@@ -236,12 +377,50 @@ export function FileSidebar({
   setFilesPanelOpen,
   aiPanelOpen,
   setAiPanelOpen,
+  onStage,
+  onUnstage,
+  onStageAll,
+  onToggleDiff,
+  onOpenDiffForFile,
+  onCloseDiffView,
+  diffMode = false,
+  diffBaseSource = null,
+  diffBaseRef = null,
+  onChangeDiffBase,
+  onRestore,
+  stageDisabled = true,
+  unstageDisabled = true,
+  restoreDisabled = true,
+  stageLabel = 'Stage',
+  isStaging = false,
+  isUnstaging = false,
+  isRestoring = false,
 }: {
   onSaveCurrentFile?: () => Promise<boolean | void>
   filesPanelOpen?: boolean
   setFilesPanelOpen?: (open: boolean) => void
   aiPanelOpen?: boolean
   setAiPanelOpen?: (open: boolean) => void
+  onStage?: () => void | Promise<void>
+  onUnstage?: () => void | Promise<void>
+  onStageAll?: () => void | Promise<void>
+  onToggleDiff?: () => void | Promise<void>
+  /** Called after a file is selected while diff mode is on. */
+  onOpenDiffForFile?: (path: string) => void
+  /** Called after a file is selected while diff mode is off (dismiss stale diff). */
+  onCloseDiffView?: () => void
+  diffMode?: boolean
+  diffBaseSource?: 'head' | 'index' | 'branch' | null
+  diffBaseRef?: string | null
+  onChangeDiffBase?: (source: 'head' | 'index' | 'branch', ref?: string) => void
+  onRestore?: () => void | Promise<void>
+  stageDisabled?: boolean
+  unstageDisabled?: boolean
+  restoreDisabled?: boolean
+  stageLabel?: string
+  isStaging?: boolean
+  isUnstaging?: boolean
+  isRestoring?: boolean
 }) {
   const workspaceDir = useEditorStore((s) => s.workspaceDir)
   const setWorkspaceDir = useEditorStore((s) => s.setWorkspaceDir)
@@ -255,17 +434,28 @@ export function FileSidebar({
   const { settings, setShowSettings, setSettingsTab, updateSettings } = useSettingsStore()
 
   const [loading, setLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchLoading, setSearchLoading] = useState(false)
+  const [searchResults, setSearchResults] = useState<WorkspaceSearchResponse | null>(null)
+  const searchSeqRef = useRef(0)
   const linkedWorkspaceDir = settings?.linked_workspace_dir ?? null
   const [previousLinkedWorkspaceDir, setPreviousLinkedWorkspaceDir] = useState(linkedWorkspaceDir)
   if (previousLinkedWorkspaceDir !== linkedWorkspaceDir) {
     setPreviousLinkedWorkspaceDir(linkedWorkspaceDir)
     setLoading(true)
+    setSearchQuery('')
+    setSearchResults(null)
+    setSearchLoading(false)
   }
   const containerRef = useRef<HTMLDivElement>(null)
   const initialLoadDone = useRef(false)
 
-  const [showLayoutDropdown, setShowLayoutDropdown] = useState(false)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+  const [showCreateMenu, setShowCreateMenu] = useState(false)
+  const [showBaselineMenu, setShowBaselineMenu] = useState(false)
+  const [branches, setBranches] = useState<string[]>([])
+  const [showStageMenu, setShowStageMenu] = useState(false)
+  const stageMenuRef = useRef<HTMLDivElement>(null)
+  const createMenuRef = useRef<HTMLDivElement>(null)
 
   const [showSwitcher, setShowSwitcher] = useState(false)
   const [switcherPos, setSwitcherPos] = useState<{ left: number; top: number; minWidth: number } | null>(null)
@@ -290,6 +480,7 @@ export function FileSidebar({
   const ctxMenuRef = useRef<HTMLDivElement>(null)
 
   const [fileToDelete, setFileToDelete] = useState<string | null>(null)
+  const [folderToDelete, setFolderToDelete] = useState<string | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const isCurrentFileDiffModified = useEditorStore((s) =>
     Boolean(
@@ -300,8 +491,11 @@ export function FileSidebar({
     )
   )
 
-  const [fileToRename, setFileToRename] = useState<string | null>(null)
+  const [inlineRename, setInlineRename] = useState<InlineRenameTarget | null>(null)
+  const [renameValue, setRenameValue] = useState('')
   const [isRenaming, setIsRenaming] = useState(false)
+  const renameSelectionRef = useRef<{ from: number; to: number } | null>(null)
+  const renameSettledRef = useRef(false)
 
   // null = modal closed; string = target folder path ('' for workspace root)
   const [createTargetFolder, setCreateTargetFolder] = useState<string | null>(null)
@@ -353,15 +547,117 @@ export function FileSidebar({
     })
   }, [openedFiles])
 
+  // Diff mode narrows the tree to files that differ from their baseline.
+  const sidebarFiles = useMemo(() => {
+    if (!diffMode) return openedFiles
+    return openedFiles.filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? ''))
+  }, [diffMode, openedFiles, fileStatusMap])
+  // Per-file +N/−M for diff-mode rows, computed against the same baseline
+  // the diff pane defaults to (staged, falling back to HEAD when equal).
+  const [diffCounts, setDiffCounts] = useState<Record<string, { added: number; removed: number }>>({})
+  useEffect(() => {
+    if (!diffMode) return
+    let active = true
+    const paths = openedFiles
+      .filter((f) => CHANGED_STATUSES.has(fileStatusMap[f.path] ?? ''))
+      .map((f) => f.path)
+    const fetchCounts = async (p: string) => {
+      try {
+        const fileRes = await fetch(`${API_BASE}/api/workspace/files/${encodeURIComponent(p)}`, {
+          signal: AbortSignal.timeout(8000),
+        })
+        if (!fileRes.ok) return null
+        const { content } = await fileRes.json()
+        const getBase = async (src: 'index' | 'head'): Promise<string | null> => {
+          const r = await fetch(
+            `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(p)}&source=${src}`,
+            { signal: AbortSignal.timeout(8000) }
+          )
+          if (!r.ok) return null
+          const d = await r.json()
+          return d.has_base && d.base_content != null ? (d.base_content as string) : null
+        }
+        let base = await getBase('index')
+        const indexEqualsContent = base !== null
+          && normalizeMarkdownText(base) === normalizeMarkdownText(content ?? '')
+        if (base === null || indexEqualsContent) {
+          const headBase = await getBase('head')
+          if (headBase !== null) {
+            base = headBase
+          } else {
+            // No committed version (new file): count against empty so a
+            // staged new file reads as all additions, not +0 −0.
+            base = ''
+          }
+        }
+        if (typeof content !== 'string') return null
+        const c = countReview(diffHunks(base, content), {})
+        return { added: c.added, removed: c.removed }
+      } catch {
+        return null
+      }
+    }
+    void (async () => {
+      const entries = await Promise.all(
+        paths.map(async (p) => [p, await fetchCounts(p)] as const)
+      )
+      if (!active) return
+      setDiffCounts(() => {
+        const next: Record<string, { added: number; removed: number }> = {}
+        for (const [p, c] of entries) if (c) next[p] = c
+        return next
+      })
+    })()
+    return () => { active = false }
+  }, [diffMode, openedFiles, fileStatusMap])
+
   const treeNodes = useMemo(() => {
-    return buildTree(openedFiles)
-  }, [openedFiles])
+    return buildTree(sidebarFiles)
+  }, [sidebarFiles])
+
+  // Workspace search: debounced backend scan over folder names, file paths,
+  // and markdown content. The sequence guard drops stale responses.
+  useEffect(() => {
+    const q = searchQuery.trim()
+    const seq = ++searchSeqRef.current
+    if (!q) return
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/workspace/search?q=${encodeURIComponent(q)}`, {
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!res.ok) throw new Error()
+        const data = (await res.json()) as WorkspaceSearchResponse
+        if (searchSeqRef.current === seq) setSearchResults(data)
+      } catch {
+        if (searchSeqRef.current === seq) setSearchResults({ query: q, folders: [], files: [] })
+      } finally {
+        if (searchSeqRef.current === seq) setSearchLoading(false)
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchQuery, linkedWorkspaceDir])
+
+  // Branch list for the diff-baseline pill (local + remote-tracking).
+  useEffect(() => {
+    if (!diffMode || !isGitWorkspace) return
+    let active = true
+    fetch(`${API_BASE}/api/workspace/branches`, { signal: AbortSignal.timeout(8000) })
+      .then((res) => (res.ok ? res.json() : { branches: [] }))
+      .then((data) => {
+        if (active) setBranches(Array.isArray(data.branches) ? data.branches : [])
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [diffMode, isGitWorkspace])
 
   // Close dropdowns on click outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setShowLayoutDropdown(false)
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setShowCreateMenu(false)
       }
       if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
         if (!switcherMenuRef.current || !switcherMenuRef.current.contains(e.target as Node)) {
@@ -371,20 +667,25 @@ export function FileSidebar({
       if (ctxMenuRef.current && !ctxMenuRef.current.contains(e.target as Node)) {
         setCtxMenu(null)
       }
+      if (stageMenuRef.current && !stageMenuRef.current.contains(e.target as Node)) {
+        setShowStageMenu(false)
+      }
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowLayoutDropdown(false)
+        setShowCreateMenu(false)
         setShowSwitcher(false)
         setCtxMenu(null)
+        setShowStageMenu(false)
       }
     }
     // Portaled menus are position snapshots — dismiss on scroll/resize.
     const handleViewportChange = () => {
+      setShowCreateMenu(false)
       setShowSwitcher(false)
       setCtxMenu(null)
     }
-    if (showLayoutDropdown || showSwitcher || ctxMenu) {
+    if (showCreateMenu || showSwitcher || ctxMenu || showStageMenu) {
       document.addEventListener('mousedown', handleClickOutside)
       document.addEventListener('keydown', handleKeyDown)
       document.addEventListener('scroll', handleViewportChange, true)
@@ -396,7 +697,7 @@ export function FileSidebar({
       document.removeEventListener('scroll', handleViewportChange, true)
       window.removeEventListener('resize', handleViewportChange)
     }
-  }, [showLayoutDropdown, showSwitcher, ctxMenu])
+  }, [showCreateMenu, showSwitcher, ctxMenu, showStageMenu])
 
   // Auto-fetch from backend whenever linked workspace directory changes
   useEffect(() => {
@@ -507,6 +808,14 @@ export function FileSidebar({
       refreshWorkspaceStatus(true)
     }
   }, [updateFileContent, onSaveCurrentFile])
+
+  // In diff mode a click both opens the file and shows its diff; otherwise a
+  // normal selection dismisses any open diff view.
+  const handleSelectFile = useCallback(async (path: string) => {
+    await handleFileClick(path)
+    if (diffMode) onOpenDiffForFile?.(path)
+    else onCloseDiffView?.()
+  }, [handleFileClick, diffMode, onOpenDiffForFile, onCloseDiffView])
 
   const handleCreateFile = useCallback((folder: string) => {
     setCreateTargetFolder(folder)
@@ -628,14 +937,65 @@ export function FileSidebar({
     }
   }, [fileToDelete, currentFilePath, removeFile, setContent, setCurrentFilePath, setDiffBaseContent])
 
-  const handleRenameFile = useCallback((path: string) => {
-    setFileToRename(path)
+  // Inline rename must not cost the writer their place in the manuscript:
+  // capture the current caret before the input takes focus, then put it back.
+  const captureEditorSelection = useCallback(() => {
+    const store = useEditorStore.getState()
+    const selection = store.editor?.state.selection
+    if (selection) {
+      renameSelectionRef.current = { from: selection.from, to: selection.to }
+    } else if (store.selectionRange) {
+      renameSelectionRef.current = { ...store.selectionRange }
+    } else if (store.anchorPosition) {
+      renameSelectionRef.current = { from: store.anchorPosition, to: store.anchorPosition }
+    } else {
+      renameSelectionRef.current = null
+    }
   }, [])
 
-  const handleConfirmRename = useCallback(async (newName: string) => {
+  const restoreEditorSelection = useCallback((focusEditor: boolean) => {
+    const range = renameSelectionRef.current
+    if (!range) return
+    const editor = useEditorStore.getState().editor
+    if (!editor || editor.isDestroyed) return
+    const max = editor.state.doc.content.size
+    const from = Math.max(0, Math.min(range.from, max))
+    const to = Math.max(from, Math.min(range.to, max))
+    if (focusEditor) {
+      editor.chain().focus().setTextSelection({ from, to }).run()
+    } else {
+      editor.commands.setTextSelection({ from, to })
+    }
+  }, [])
+
+  const startInlineRename = useCallback((target: InlineRenameTarget) => {
     if (refuseWhileAiBusy()) return
-    if (!fileToRename) return
-    const path = fileToRename
+    captureEditorSelection()
+    renameSettledRef.current = false
+    setRenameValue(target.name)
+    setInlineRename(target)
+  }, [captureEditorSelection])
+
+  const cancelInlineRename = useCallback((focusEditor = true) => {
+    if (renameSettledRef.current) return
+    renameSettledRef.current = true
+    setInlineRename(null)
+    setRenameValue('')
+    // A blur means the user moved on; restore the caret without stealing focus.
+    restoreEditorSelection(focusEditor)
+  }, [restoreEditorSelection])
+
+  const handleRenameFile = useCallback((path: string) => {
+    const entry = useEditorStore.getState().openedFiles.find((f) => f.path === path)
+    startInlineRename({ path, name: entry?.name ?? path.split('/').pop() ?? path, kind: 'file' })
+  }, [startInlineRename])
+
+  const handleRenameFolder = useCallback((folder: string) => {
+    startInlineRename({ path: folder, name: folder.split('/').pop() ?? folder, kind: 'folder' })
+  }, [startInlineRename])
+
+  const handleConfirmRename = useCallback(async (newName: string, path: string): Promise<boolean> => {
+    if (refuseWhileAiBusy()) return false
 
     if (useEditorStore.getState().currentFilePath === path && onSaveCurrentFile) {
       await onSaveCurrentFile()
@@ -653,7 +1013,7 @@ export function FileSidebar({
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         toast.error(`Failed to rename: ${err.detail || res.statusText}`)
-        return
+        return false
       }
       const data = await res.json()
       const store = useEditorStore.getState()
@@ -685,21 +1045,17 @@ export function FileSidebar({
         await syncManifestFile(folder)
       }
       refreshWorkspaceStatus(true)
-      setFileToRename(null)
+      return true
     } catch (err) {
       toast.error(`Failed to rename: ${err instanceof Error ? err.message : 'Unknown error'}`)
+      return false
     } finally {
       setIsRenaming(false)
     }
-  }, [fileToRename, setCurrentFilePath, onSaveCurrentFile])
+  }, [setCurrentFilePath, onSaveCurrentFile])
 
-  const handleRenameFolder = useCallback(async (folder: string) => {
-    if (refuseWhileAiBusy()) return
-    const oldName = folder.split('/').pop() ?? folder
-    const raw = window.prompt(`Rename "${oldName}" to:`, oldName)
-    if (!raw) return
-    const trimmed = raw.trim()
-    if (!trimmed) return
+  const handleConfirmFolderRename = useCallback(async (folder: string, trimmed: string): Promise<boolean> => {
+    if (refuseWhileAiBusy()) return false
 
     try {
       const res = await fetch(`${API_BASE}/api/workspace/folders/${encodeURIComponent(folder)}`, {
@@ -710,7 +1066,7 @@ export function FileSidebar({
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         toast.error(`Failed to rename: ${err.detail || res.statusText}`)
-        return
+        return false
       }
       const data = await res.json()
       const newPrefix: string = data.path
@@ -736,25 +1092,60 @@ export function FileSidebar({
         }
         return next
       })
+      return true
     } catch (err) {
       toast.error(`Failed to rename: ${err instanceof Error ? err.message : 'Unknown error'}`)
+      return false
     }
   }, [removeFile, addFile, setCurrentFilePath])
 
-  const handleDeleteFolder = useCallback(async (folder: string) => {
+  const commitInlineRename = useCallback(async () => {
+    if (!inlineRename || renameSettledRef.current) return
+    const target = inlineRename
+    const trimmed = renameValue.trim()
+    if (!trimmed || trimmed === target.name) {
+      cancelInlineRename()
+      return
+    }
+    renameSettledRef.current = true
+    const ok = target.kind === 'file'
+      ? await handleConfirmRename(trimmed, target.path)
+      : await handleConfirmFolderRename(target.path, trimmed)
+    setInlineRename(null)
+    setRenameValue('')
+    restoreEditorSelection(true)
+    renameSelectionRef.current = null
+    if (!ok) renameSettledRef.current = false
+  }, [inlineRename, renameValue, cancelInlineRename, handleConfirmRename, handleConfirmFolderRename, restoreEditorSelection])
+
+  const inlineRenameProps: InlineRenameProps = {
+    target: inlineRename,
+    value: renameValue,
+    onChange: setRenameValue,
+    onCommit: () => { void commitInlineRename() },
+    onCancel: () => cancelInlineRename(),
+    onBlurCancel: () => cancelInlineRename(false),
+    isRenaming,
+  }
+
+  const handleDeleteFolder = useCallback((folder: string) => {
     if (refuseWhileAiBusy()) return
+    setFolderToDelete(folder)
+  }, [])
+
+  const handleConfirmDeleteFolder = useCallback(async () => {
+    if (refuseWhileAiBusy()) return
+    if (!folderToDelete) return
+    const folder = folderToDelete
     const store = useEditorStore.getState()
     const inside = store.openedFiles.filter(
       (f) => f.path === folder || f.path.startsWith(`${folder}/`)
     )
-    const confirmed = window.confirm(
-      `Delete "${folder}"${inside.length > 0 ? ` and ${inside.length} file${inside.length > 1 ? 's' : ''} inside it` : ''}? This cannot be undone.`
-    )
-    if (!confirmed) return
-
+    setIsDeleting(true)
     try {
       const res = await fetch(`${API_BASE}/api/workspace/folders/${encodeURIComponent(folder)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        signal: AbortSignal.timeout(10000),
       })
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
@@ -768,13 +1159,103 @@ export function FileSidebar({
       if (current && (current === folder || current.startsWith(`${folder}/`))) {
         setContent('')
         setCurrentFilePath(null)
+        setDiffBaseContent(null)
       }
+      setFolderToDelete(null)
+      refreshWorkspaceStatus(true)
     } catch (err) {
       toast.error(`Failed to delete folder: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsDeleting(false)
     }
-  }, [removeFile, setContent, setCurrentFilePath])
+  }, [folderToDelete, removeFile, setContent, setCurrentFilePath, setDiffBaseContent])
 
-  const rootFiles = openedFiles.filter((f) => !f.path.includes('/'))
+  const rootFiles = sidebarFiles.filter((f) => !f.path.includes('/'))
+  const currentStatus = currentFilePath ? fileStatusMap[currentFilePath] : undefined
+  const isStaged = ['staged', 'staged_modified', 'staged_renamed', 'staged_renamed_modified', 'staged_deleted'].includes(currentStatus ?? '')
+  // The footer toggle shows the NEXT action: while unstaged edits remain
+  // (incl. edits made after staging), offer Stage; Unstage only appears once
+  // the staged content is clean (nothing left to stage).
+  const showUnstage = isStaged && stageDisabled
+
+  const [showCommitModal, setShowCommitModal] = useState(false)
+  const [commitMessage, setCommitMessage] = useState('')
+  const [commitScope, setCommitScope] = useState<'file' | 'all'>('file')
+  const [isCommitting, setIsCommitting] = useState(false)
+  const commitButtonRef = useRef<HTMLButtonElement>(null)
+  const [commitPopupPos, setCommitPopupPos] = useState<{ left: number; bottom: number; width: number } | null>(null)
+
+  const openCommitPopup = useCallback(() => {
+    const rect = commitButtonRef.current?.getBoundingClientRect()
+    if (rect) {
+      const width = Math.min(340, window.innerWidth - 16)
+      setCommitPopupPos({
+        left: Math.min(Math.max(8, rect.left), window.innerWidth - width - 8),
+        bottom: window.innerHeight - rect.top + 8,
+        width,
+      })
+    }
+    const st = useEditorStore.getState()
+    const curStatus = st.currentFilePath ? st.fileStatusMap[st.currentFilePath] : undefined
+    setCommitScope(curStatus && curStatus !== 'clean' ? 'file' : 'all')
+    setShowCommitModal(true)
+  }, [setCommitPopupPos, setShowCommitModal, setCommitScope])
+  const canCommit = Boolean(currentFilePath) && currentStatus !== undefined && currentStatus !== 'clean'
+  const anyChanges = Object.values(fileStatusMap).some((s) => s !== 'clean')
+
+  const handleConfirmCommit = useCallback(async () => {
+    const path = currentFilePath
+    if (!path || isCommitting) return
+    const fileName = path.split('/').pop() || path
+    const message = commitMessage.trim() || (commitScope === 'all' ? 'Update workspace' : `Update ${fileName}`)
+    if (refuseWhileAiBusy()) return
+    setIsCommitting(true)
+    try {
+      if (onSaveCurrentFile) {
+        const saveResult = await onSaveCurrentFile()
+        if (saveResult === false) {
+          toast.error('Could not save the file — commit cancelled.')
+          return
+        }
+      }
+      const res = commitScope === 'all'
+        ? await fetch(`${API_BASE}/api/workspace/commit-all`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message }),
+            signal: AbortSignal.timeout(15000),
+          })
+        : await fetch(`${API_BASE}/api/workspace/commit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path, message }),
+            signal: AbortSignal.timeout(15000),
+          })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to commit: ${err?.detail || res.statusText}`)
+        return
+      }
+      const data = await res.json().catch(() => ({}))
+      toast.success(
+        commitScope === 'all'
+          ? (data.commit ? `Committed all changes · ${data.commit}` : 'Committed all changes')
+          : (data.commit ? `Committed ${fileName} · ${data.commit}` : `Committed ${fileName}`)
+      )
+      const store = useEditorStore.getState()
+      store.setOpenedFiles(
+        store.openedFiles.map((f) => (f.path === path ? { ...f, tracked: true } : f))
+      )
+      setShowCommitModal(false)
+      setCommitMessage('')
+      await refreshDiffBase(path)
+      refreshWorkspaceStatus(true)
+    } catch (err) {
+      toast.error(`Network error while committing: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsCommitting(false)
+    }
+  }, [currentFilePath, commitMessage, commitScope, isCommitting, onSaveCurrentFile, setShowCommitModal, setCommitMessage])
 
   const profiles = settings?.workspace_profiles || []
   const activeName = (() => {
@@ -855,12 +1336,11 @@ export function FileSidebar({
       className="flex flex-col gap-3 w-full h-full overflow-y-auto select-none"
     >
       {/* Workspace switcher + layout row */}
-      <div className="flex items-center gap-1.5 pb-2.5 border-b border-[var(--border-sidebar)] shrink-0 select-none animate-fade-in">
+      <div className="flex items-center gap-1.5 pb-2.5 shrink-0 select-none animate-fade-in">
         <div className="relative flex-1 min-w-0" ref={switcherRef}>
           <button
             onClick={toggleSwitcher}
             className={`flex items-center gap-1.5 min-w-0 max-w-full px-1.5 py-1 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.98] ${showSwitcher ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]' : ''}`}
-            title="Switch workspace"
           >
             <span className="truncate font-sans font-medium text-[12px]">{activeName}</span>
             <ChevronDown className="w-3 h-3 shrink-0" strokeWidth={2} />
@@ -908,69 +1388,177 @@ export function FileSidebar({
         </div>
         {workspaceDir && (
           <div className="flex items-center gap-1.5 shrink-0">
+            <div className={`relative shrink-0 ${diffMode ? 'hidden' : ''}`} ref={createMenuRef}>
+              <button
+                onClick={() => setShowCreateMenu((open) => !open)}
+                aria-label="New file or folder"
+                aria-expanded={showCreateMenu}
+                className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] ${showCreateMenu
+                  ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                  }`}
+                data-tip="New file or folder"
+              >
+                <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+              {showCreateMenu && (
+                <div className="absolute right-0 top-full mt-1.5 z-50 w-36 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                  <button
+                    onClick={() => {
+                      setShowCreateMenu(false)
+                      handleCreateFile('')
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                    title="New file in workspace root"
+                  >
+                    <FilePlus className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                    <span className="font-sans font-medium">New file</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowCreateMenu(false)
+                      handleCreateFolder(null)
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                    title="New folder in workspace root"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                    <span className="font-sans font-medium">New folder</span>
+                  </button>
+                </div>
+              )}
+            </div>
+            {/* Diff toggle: baseline selection lives in the pill under the
+                search row (diff mode only) — no button pops in beside this. */}
             <button
-              onClick={() => handleCreateFile('')}
-              className="flex items-center justify-center w-7 h-7 shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[6px] transition-all cursor-pointer active:scale-[0.95]"
-              title="New file in workspace root"
-            >
-              <FilePlus className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
-            <button
-              onClick={() => handleCreateFolder(null)}
-              className="flex items-center justify-center w-7 h-7 shrink-0 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[6px] transition-all cursor-pointer active:scale-[0.95]"
-              title="New Folder"
-            >
-              <FolderPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
-            <button
+              data-testid="diff-toggle"
               onClick={() => {
-                setSettingsTab('workspaces')
-                setShowSettings(true)
+                setShowBaselineMenu(false)
+                void onToggleDiff?.()
               }}
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 bg-[var(--bg-icon)]/20 rounded-[6px] transition-all cursor-pointer active:scale-[0.95]"
-              title="Switch Workspace / Workspace Settings"
+              aria-label="Toggle diff mode"
+              aria-pressed={diffMode}
+              data-tip="Toggle diff mode"
+              className={`flex items-center justify-center w-7 h-7 shrink-0 rounded-[6px] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                diffMode
+                  ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60'
+                }`}
             >
-              <FolderSync className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <FileDiff className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
+            <PanelsControl
+              variant="sidebar"
+              filesOpen={Boolean(filesPanelOpen)}
+              aiOpen={Boolean(aiPanelOpen)}
+              onToggleFiles={() => setFilesPanelOpen?.(!filesPanelOpen)}
+              onToggleAi={setAiPanelOpen ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
+            />
           </div>
         )}
-        <div className="relative shrink-0" ref={dropdownRef}>
-          <button
-            onClick={() => setShowLayoutDropdown(!showLayoutDropdown)}
-            className={`flex items-center justify-center w-7 h-7 text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[6px] transition-all cursor-pointer active:scale-[0.95] ${showLayoutDropdown ? 'bg-[var(--border-sidebar)]/60 text-[var(--text-heading)]' : ''
-              }`}
-            title="Layout Options"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="2" />
-              <path d="M9 3v18" />
-            </svg>
-          </button>
-          {showLayoutDropdown && (
-            <div className="absolute right-0 top-full mt-1.5 z-50 w-36 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+      </div>
+
+      {/* Workspace search: one line under the header; the right-hand icon
+          becomes a spinner while a search is running. In diff mode the same
+          line carries the baseline dropdown (active baseline as its label) —
+          no extra row and no header button popping in. */}
+      {workspaceDir && (
+        <div className="flex items-center gap-2 shrink-0 -mt-1.5">
+          <div className="relative flex-1 min-w-0">
+            <input
+              data-testid="workspace-search"
+              value={searchQuery}
+              onChange={(e) => {
+                const value = e.target.value
+                setSearchQuery(value)
+                if (!value.trim()) {
+                  setSearchResults(null)
+                  setSearchLoading(false)
+                } else {
+                  setSearchLoading(true)
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('')
+                  setSearchResults(null)
+                  setSearchLoading(false)
+                }
+              }}
+              placeholder="Search files and content…"
+              aria-label="Search workspace"
+              className="w-full h-7 rounded-[14px] bg-[var(--border-sidebar)]/40 border border-transparent pl-3 pr-8 text-[11px] font-sans text-[var(--text)] placeholder:text-[var(--text-secondary)] outline-none focus:border-[var(--border-sidebar)] focus:bg-[var(--border-sidebar)]/60 transition-colors"
+            />
+            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] pointer-events-none" aria-hidden="true">
+              {searchLoading ? (
+                <Loader className="w-3.5 h-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Search className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+            </span>
+          </div>
+          {diffMode && isGitWorkspace && diffBaseSource && (
+            <div className="relative flex items-center shrink-0">
               <button
-                onClick={() => {
-                  if (setFilesPanelOpen) setFilesPanelOpen(!filesPanelOpen)
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[11px] text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                aria-haspopup="menu"
+                aria-expanded={showBaselineMenu}
+                aria-label="Diff baseline"
+                onClick={() => setShowBaselineMenu((open) => !open)}
+                className="flex items-center gap-1 h-7 px-2 rounded-full bg-[var(--border-sidebar)]/50 text-[10px] font-medium text-[var(--text)] hover:bg-[var(--border-sidebar)]/70 transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
               >
-                <span className="font-sans font-medium">Files Panel</span>
-                {filesPanelOpen && <Check size={14} className="shrink-0 text-[var(--accent-brown)]" />}
+                <span className="max-w-[110px] truncate">
+                  {diffBaseSource === 'branch' && diffBaseRef ? diffBaseRef : diffBaseSource === 'head' ? 'HEAD' : 'Staged'}
+                </span>
+                <ChevronDown className={`w-3 h-3 shrink-0 text-[var(--text-secondary)] transition-transform duration-150 ${showBaselineMenu ? 'rotate-180' : ''}`} strokeWidth={1.75} />
               </button>
-              <button
-                onClick={() => {
-                  if (setAiPanelOpen) setAiPanelOpen(!aiPanelOpen)
-                }}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] text-[11px] text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
-              >
-                <span className="font-sans font-medium">AI Assist</span>
-                {aiPanelOpen && <Check size={14} className="shrink-0 text-[var(--accent-brown)]" />}
-              </button>
+              {showBaselineMenu && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowBaselineMenu(false)} />
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-44 max-h-56 overflow-y-auto bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5" role="menu" aria-label="Diff baseline">
+                    {([['head', 'HEAD'], ['index', 'Staged']] as const).map(([src, label]) => (
+                      <button
+                        key={src}
+                        role="menuitemradio"
+                        aria-checked={diffBaseSource === src}
+                        onClick={() => {
+                          onChangeDiffBase?.(src)
+                          setShowBaselineMenu(false)
+                        }}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                      >
+                        <span className="flex-1 min-w-0 truncate">{label}</span>
+                        {diffBaseSource === src && <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />}
+                      </button>
+                    ))}
+                    {branches.length > 0 && (
+                      <>
+                        <div className="h-px bg-[var(--border-sidebar)]/60 my-0.5" />
+                        {branches.map((branch) => (
+                          <button
+                            key={branch}
+                            role="menuitemradio"
+                            aria-checked={diffBaseSource === 'branch' && diffBaseRef === branch}
+                            onClick={() => {
+                              onChangeDiffBase?.('branch', branch)
+                              setShowBaselineMenu(false)
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                          >
+                            <span className="flex-1 min-w-0 truncate">{branch}</span>
+                            {diffBaseSource === 'branch' && diffBaseRef === branch && (
+                              <Check size={13} className="shrink-0 text-[var(--accent-brown)]" />
+                            )}
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
-      </div>
-
+      )}
 
       {/* Loading state */}
       {loading && (
@@ -991,8 +1579,60 @@ export function FileSidebar({
         </div>
       )}
 
+      {/* Search results replace the tree while a query is active. */}
+      {!loading && workspaceDir && searchQuery.trim() && (
+        <div data-testid="workspace-search-results" className="flex flex-col">
+          {searchResults && searchResults.folders.length === 0 && searchResults.files.length === 0 && !searchLoading && (
+            <p className="px-2 py-2 text-[11px] text-[var(--text-muted)]">
+              No results for “{searchQuery.trim()}”
+            </p>
+          )}
+          {searchResults?.folders.map((folder) => (
+            <button
+              key={folder.path}
+              onClick={() => {
+                setExpandedFolders((prev) => {
+                  const next = new Set(prev)
+                  const parts = folder.path.split('/')
+                  for (let i = 1; i <= parts.length; i++) next.add(parts.slice(0, i).join('/'))
+                  return next
+                })
+                setSearchQuery('')
+                setSearchResults(null)
+                setSearchLoading(false)
+              }}
+              className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-[6px] text-left hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+            >
+              <FolderClosedIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
+              <span className="truncate text-[11px] text-[var(--text)]">{folder.name}</span>
+              <span className="flex-1 min-w-0 truncate text-[10px] text-[var(--text-muted)]">{folder.path}</span>
+            </button>
+          ))}
+          {searchResults?.files.map((hit) => (
+            <button
+              key={hit.path}
+              onClick={() => { void handleSelectFile(hit.path) }}
+              className="w-full flex flex-col gap-0.5 px-2 py-1.5 rounded-[6px] text-left hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+            >
+              <span className="w-full flex items-center gap-1.5 min-w-0">
+                <FileIcon className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
+                <span className={`truncate text-[11px] ${hit.path === currentFilePath ? 'text-[var(--text-heading)] font-medium' : 'text-[var(--text)]'}`}>
+                  {hit.name}
+                </span>
+                <span className="flex-1 min-w-0 truncate text-[10px] text-[var(--text-muted)]">{hit.path}</span>
+              </span>
+              {hit.snippet && (
+                <span className="w-full truncate pl-5 text-[10px] text-[var(--text-muted)]">
+                  {hit.line ? `L${hit.line} ` : ''}{hit.snippet}{hit.match_count > 1 ? ` · ×${hit.match_count}` : ''}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* File list — always show section headers once a workspace is linked */}
-      {!loading && workspaceDir && (
+      {!loading && workspaceDir && !searchQuery.trim() && (
         <div className="flex flex-col gap-0">
           {rootFiles.length > 0 && (
             <div className="flex flex-col gap-0">
@@ -1001,10 +1641,11 @@ export function FileSidebar({
                   key={file.path}
                   file={file}
                   depth={0}
-                  onSelect={handleFileClick}
-                  onDelete={handleDeleteFile}
+                  onSelect={handleSelectFile}
                   onRename={handleRenameFile}
                   onRowMenu={(e) => openRowMenu(e, { file: file.path })}
+                  rename={inlineRenameProps}
+                  diffCounts={diffMode ? diffCounts[file.path] ?? null : undefined}
                 />
               ))}
             </div>
@@ -1017,11 +1658,11 @@ export function FileSidebar({
               depth={0}
               expandedFolders={expandedFolders}
               toggleFolder={toggleFolder}
-              handleFileClick={handleFileClick}
-              handleCreateFile={handleCreateFile}
-              handleDeleteFile={handleDeleteFile}
+              handleFileClick={handleSelectFile}
               handleRenameFile={handleRenameFile}
               onRowMenu={openRowMenu}
+              rename={inlineRenameProps}
+              diffCounts={diffMode ? diffCounts : undefined}
               guides={[]}
               isLast={i === treeNodes.length - 1}
             />
@@ -1134,22 +1775,202 @@ export function FileSidebar({
         )
       })()}
 
-      {fileToRename && (() => {
-        const fileEntry = openedFiles.find((f) => f.path === fileToRename)
-        const isTracked = fileStatusMap[fileToRename] !== 'untracked' && (fileEntry?.tracked ?? true)
-
+      {folderToDelete && (() => {
+        const inside = openedFiles.filter(
+          (f) => f.path === folderToDelete || f.path.startsWith(`${folderToDelete}/`)
+        )
         return (
-          <RenameModal
-            isOpen={Boolean(fileToRename)}
-            onClose={() => setFileToRename(null)}
-            onConfirm={handleConfirmRename}
-            currentName={fileToRename.split('/').pop() || fileToRename}
+          <DeleteConfirmModal
+            isOpen={Boolean(folderToDelete)}
+            onClose={() => setFolderToDelete(null)}
+            onConfirm={handleConfirmDeleteFolder}
+            fileName={folderToDelete.split('/').pop() || folderToDelete}
+            description={`Delete "${folderToDelete}"${inside.length > 0 ? ` and ${inside.length} file${inside.length > 1 ? 's' : ''} inside it` : ''}? This cannot be undone.`}
             isGitWorkspace={isGitWorkspace}
-            isTracked={isTracked}
-            isRenaming={isRenaming}
+            isDeleting={isDeleting}
           />
         )
       })()}
+
+      {/* File-scoped Git actions. Native sidebar chrome: a plain bordered row,
+          shown only when there is an active document in the editor. */}
+      {currentFilePath && (
+        <div className="sticky bottom-0 z-10 mt-auto shrink-0 bg-[var(--bg-editor)]/95 backdrop-blur-[2px] px-1.5 py-2 select-none animate-fade-in">
+          <div className="grid grid-cols-3 gap-1.5">
+            <div ref={stageMenuRef} className="relative flex min-w-0 gap-0.5">
+            <button
+              data-testid="stage-action"
+              data-stage-state={showUnstage ? 'unstage' : 'stage'}
+              onClick={() => {
+                setShowStageMenu(false)
+                void (showUnstage ? onUnstage?.() : onStage?.())
+              }}
+              disabled={showUnstage ? unstageDisabled : stageDisabled}
+              aria-label={showUnstage ? 'Unstage' : stageLabel}
+              className={`flex flex-1 min-w-0 items-center justify-center gap-1.5 h-7 px-1.5 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                (showUnstage ? unstageDisabled : stageDisabled)
+                  ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
+              }`}
+            >
+              {showUnstage ? (
+                <Undo2 className="w-3 h-3 shrink-0" strokeWidth={2} />
+              ) : (
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${stageDisabled ? 'bg-[var(--text-disabled)]' : 'bg-[var(--accent-brown)]'}`} />
+              )}
+              <span className="truncate">{showUnstage ? (isUnstaging ? 'Unstaging…' : 'Unstage') : (isStaging ? 'Staging…' : stageLabel)}</span>
+            </button>
+            {isGitWorkspace && onStageAll && (
+              <>
+                <button
+                  data-testid="stage-menu-toggle"
+                  onClick={() => setShowStageMenu((open) => !open)}
+                  aria-label="Stage options"
+                  aria-expanded={showStageMenu}
+                  className="flex items-center justify-center w-5 h-7 shrink-0 rounded-[6px] text-[var(--text-secondary)] hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 transition-all cursor-pointer active:scale-[0.95] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)]"
+                >
+                  <ChevronDown className={`w-3 h-3 transition-transform duration-150 ${showStageMenu ? 'rotate-180' : ''}`} strokeWidth={2} />
+                </button>
+                {showStageMenu && (
+                  <div className="absolute left-0 bottom-full mb-1.5 z-50 w-44 bg-[var(--bg-elevated)] border border-[var(--border-sidebar)]/70 rounded-[12px] p-1 animate-scale-in flex flex-col gap-0.5">
+                    <button
+                      onClick={() => {
+                        setShowStageMenu(false)
+                        void onStageAll()
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] text-[11px] text-left text-[var(--text)] hover:bg-[var(--border-sidebar)]/40 transition-colors cursor-pointer"
+                    >
+                      <span className="flex-1 min-w-0 font-sans font-medium truncate">Stage all changes</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+            </div>
+            <button
+              data-testid="restore-action"
+              onClick={() => { void onRestore?.() }}
+              disabled={restoreDisabled}
+              aria-label="Restore"
+              className={`flex w-full min-w-0 items-center justify-center gap-1.5 h-7 px-1.5 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                restoreDisabled
+                  ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--danger)] cursor-pointer'
+              }`}
+            >
+              <RotateCcw className="w-3 h-3 shrink-0" strokeWidth={2} />
+              <span className="truncate">{isRestoring ? 'Restoring…' : 'Restore'}</span>
+            </button>
+            {isGitWorkspace && (
+              <button
+                ref={commitButtonRef}
+                data-testid="commit-action"
+                onClick={openCommitPopup}
+                disabled={!(canCommit || anyChanges) || isCommitting}
+                aria-label="Commit this file"
+                className={`flex w-full min-w-0 items-center justify-center gap-1.5 h-7 px-1.5 rounded-[6px] text-[11px] font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] ${
+                  !(canCommit || anyChanges) || isCommitting
+                    ? 'text-[var(--text-disabled)] cursor-not-allowed'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/60 hover:text-[var(--text-heading)] cursor-pointer'
+                }`}
+              >
+                <GitCommitHorizontal className="w-3 h-3 shrink-0" strokeWidth={2} />
+                <span className="truncate">{isCommitting ? 'Committing…' : 'Commit'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Commit popup: composer-style card anchored above the Commit button. */}
+      {showCommitModal && currentFilePath && commitPopupPos && createPortal(
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => {
+              setShowCommitModal(false)
+              setCommitMessage('')
+            }}
+          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleConfirmCommit()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isCommitting) {
+                setShowCommitModal(false)
+                setCommitMessage('')
+              }
+            }}
+            style={{
+              position: 'fixed',
+              left: commitPopupPos.left,
+              bottom: commitPopupPos.bottom,
+              width: commitPopupPos.width,
+            }}
+            className="z-50 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-[14px] pt-3 px-3 pb-2 flex flex-col shadow-[0_2px_8px_rgba(0,0,0,0.06)] animate-scale-in"
+          >
+            <div className="flex items-center gap-1.5 pb-2">
+              <GitCommitHorizontal className="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" strokeWidth={2} />
+              <span className="min-w-0 truncate text-[11px] font-medium text-[var(--text-heading)]">
+                {commitScope === 'all' ? 'Commit all changes' : `Commit ${currentFilePath.split('/').pop() || currentFilePath}`}
+              </span>
+              <span className="flex-1" />
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCommitModal(false)
+                  setCommitMessage('')
+                }}
+                disabled={isCommitting}
+                aria-label="Close commit popup"
+                className="flex items-center justify-center w-5 h-5 rounded-[5px] text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X size={12} />
+              </button>
+            </div>
+            <input
+              autoFocus
+              value={commitMessage}
+              onChange={(e) => setCommitMessage(e.target.value)}
+              placeholder={commitScope === 'all' ? 'Update workspace…' : `Update ${currentFilePath.split('/').pop() || currentFilePath}…`}
+              aria-label="Commit message"
+              disabled={isCommitting}
+              className="w-full bg-transparent border-0 p-0 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-muted)]"
+            />
+            <div className="flex items-center justify-between pt-2 select-none">
+              <span className="flex items-center rounded-[7px] bg-[var(--border-sidebar)]/50 p-0.5" role="group" aria-label="Commit scope">
+                {(['file', 'all'] as const).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    aria-pressed={commitScope === scope}
+                    onClick={() => setCommitScope(scope)}
+                    disabled={isCommitting}
+                    className={`rounded-[5px] px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-50 ${
+                      commitScope === scope
+                        ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] shadow-sm'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {scope === 'file' ? 'This file' : 'All changes'}
+                  </button>
+                ))}
+              </span>
+              <button
+                type="submit"
+                disabled={isCommitting}
+                aria-label="Commit"
+                className="flex items-center justify-center w-6 h-6 shrink-0 rounded-full bg-[var(--accent-brown)] text-[var(--text-inverse)] hover:bg-[var(--accent-brown-hover)] transition-all cursor-pointer active:scale-[0.9] disabled:bg-[var(--bg-disabled)] disabled:text-[var(--text-disabled)] disabled:cursor-not-allowed ml-2"
+              >
+                <ArrowUp size={12} strokeWidth={2.5} />
+              </button>
+            </div>
+          </form>
+        </>,
+        document.body
+      )}
 
       {/* New file modal */}
       {createTargetFolder !== null && (
@@ -1189,8 +2010,9 @@ function FolderRow({
   hasChildren = false,
   hasModifiedChildren,
   onToggle,
-  onAddFile,
+  onRename,
   onRowMenu,
+  rename,
   guides = [],
   isLast = true,
 }: {
@@ -1201,58 +2023,70 @@ function FolderRow({
   hasChildren?: boolean
   hasModifiedChildren?: boolean
   onToggle: () => void
-  onAddFile?: () => void
+  onRename?: (path: string) => void
   onRowMenu: (e: React.MouseEvent) => void
+  rename: InlineRenameProps
   guides?: boolean[]
   isLast?: boolean
 }) {
   const hoverInset = depth === 0 ? 0 : (depth - 1) * 12 + TREE_BASE_PADDING + TREE_GUIDE_OFFSET + TREE_HOVER_GAP
   const hoverPadding = depth * 12 + TREE_BASE_PADDING - hoverInset
+  const isRenamingThis = rename.target?.path === path
   return (
     <div
       onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onToggle()
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
       data-folderpath={path}
-      className="group relative select-none"
+      className="group relative select-none rounded-[6px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--assist-focus-ring)]"
       title={isExpanded ? 'Collapse folder' : 'Expand folder'}
     >
       <TreeGuides depth={depth} guides={guides} isLast={isLast} />
       <div
         style={{ marginLeft: `${hoverInset}px`, paddingLeft: `${hoverPadding}px` }}
-        className={`flex items-center gap-1 pr-2.5 py-2 rounded-[6px] text-xs transition-colors duration-150 cursor-pointer ${isExpanded
-          ? 'text-[var(--text)] hover:bg-[var(--border-sidebar)]/30'
-          : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/30 hover:text-[var(--text)]'
-          }`}
+        className="flex items-center gap-1 pr-2.5 py-2 rounded-[6px] text-xs text-[var(--text)] hover:bg-[var(--border-sidebar)]/30 transition-colors duration-150 cursor-pointer"
       >
-        {hasChildren ? (
-          <ChevronDown className={`w-3 h-3 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${isExpanded ? '' : '-rotate-90'}`} strokeWidth={2} />
-        ) : (
-          <span className="w-3 shrink-0" aria-hidden="true" />
-        )}
         <div className="flex items-center gap-1.5 flex-1 min-w-0 text-left">
-          {isExpanded
-            ? <FolderOpenIcon className="w-4 h-4 shrink-0 text-[var(--text-secondary)]" />
-            : <FolderClosedIcon className="w-4 h-4 shrink-0 text-[var(--text-secondary)]/60" />}
-          <span className="truncate font-sans font-medium">{name}/</span>
+          <span className="relative w-4 h-4 shrink-0 flex items-center justify-center" aria-hidden="true">
+            {isExpanded
+              ? <FolderOpenIcon className="absolute w-4 h-4 text-[var(--text-secondary)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />
+              : <FolderClosedIcon className="absolute w-4 h-4 text-[var(--text-secondary)] transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0" />}
+            {hasChildren && (
+              <ChevronDown className={`absolute w-3.5 h-3.5 text-[var(--text-secondary)] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 ${isExpanded ? '' : '-rotate-90'}`} strokeWidth={2} />
+            )}
+          </span>
+          {isRenamingThis ? (
+            <InlineRenameInput rename={rename} label={`Rename folder ${name}`} />
+          ) : (
+            <span
+              className="truncate font-sans font-medium"
+              title="Double-click to rename"
+              onDoubleClick={(e) => {
+                if (!onRename) return
+                e.stopPropagation()
+                onRename(path)
+              }}
+            >
+              {name}
+            </span>
+          )}
           {!isExpanded && hasModifiedChildren && (
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brown)] shrink-0 ml-1" title="Contains modified files" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-brown)] shrink-0 ml-1" data-tip="Contains modified files" />
           )}
         </div>
-        {onAddFile && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onAddFile()
-            }}
-            title={`New file in ${name}`}
-            className="flex items-center justify-center w-4 h-4 text-[var(--text-secondary)]/60 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[4px] transition-all cursor-pointer active:scale-[0.9] opacity-0 group-hover:opacity-100"
-          >
-            <Plus className="w-3 h-3" strokeWidth={2.25} />
-          </button>
-        )}
         <button
           onClick={onRowMenu}
-          title="Folder actions"
-          className="flex items-center justify-center w-4 h-4 text-[var(--text-secondary)]/60 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[4px] transition-all cursor-pointer active:scale-[0.9] opacity-0 group-hover:opacity-100"
+          data-tip="Folder actions"
+          aria-label={`Actions for folder ${name}`}
+          className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
         >
           <MoreHorizontal className="w-3 h-3" strokeWidth={2.25} />
         </button>
@@ -1267,10 +2101,10 @@ function TreeNodeComponent({
   expandedFolders,
   toggleFolder,
   handleFileClick,
-  handleCreateFile,
-  handleDeleteFile,
   handleRenameFile,
   onRowMenu,
+  rename,
+  diffCounts,
   guides = [],
   isLast = true,
 }: {
@@ -1279,10 +2113,10 @@ function TreeNodeComponent({
   expandedFolders: Set<string>
   toggleFolder: (path: string) => void
   handleFileClick: (path: string) => void
-  handleCreateFile?: (folder: string) => void
-  handleDeleteFile?: (path: string) => void
   handleRenameFile?: (path: string) => void
   onRowMenu: (e: React.MouseEvent, target: { folder: string } | { file: string }) => void
+  rename: InlineRenameProps
+  diffCounts?: Record<string, { added: number; removed: number }>
   guides?: boolean[]
   isLast?: boolean
 }) {
@@ -1310,9 +2144,10 @@ function TreeNodeComponent({
         file={node.file}
         depth={depth}
         onSelect={handleFileClick}
-        onDelete={handleDeleteFile}
         onRename={handleRenameFile}
         onRowMenu={(e) => onRowMenu(e, { file: node.file.path })}
+        rename={rename}
+        diffCounts={diffCounts ? diffCounts[node.file.path] ?? null : undefined}
         guides={guides}
         isLast={isLast}
       />
@@ -1331,8 +2166,9 @@ function TreeNodeComponent({
         hasChildren={node.children.length > 0}
         hasModifiedChildren={hasModifiedChildren}
         onToggle={() => toggleFolder(node.path)}
-        onAddFile={handleCreateFile ? () => handleCreateFile(node.path) : undefined}
+        onRename={handleRenameFile}
         onRowMenu={(e) => onRowMenu(e, { folder: node.path })}
+        rename={rename}
         guides={guides}
         isLast={isLast}
       />
@@ -1346,10 +2182,10 @@ function TreeNodeComponent({
               expandedFolders={expandedFolders}
               toggleFolder={toggleFolder}
               handleFileClick={handleFileClick}
-              handleCreateFile={handleCreateFile}
-              handleDeleteFile={handleDeleteFile}
               handleRenameFile={handleRenameFile}
               onRowMenu={onRowMenu}
+              rename={rename}
+              diffCounts={diffCounts}
               guides={[...guides, i < node.children.length - 1]}
               isLast={i === node.children.length - 1}
             />
@@ -1368,86 +2204,25 @@ function TreeNodeComponent({
   )
 }
 
-function FileStatusBadge({ status, isDeleted }: { status: string; isDeleted: boolean }) {
-  if (status === 'unstaged_modified') {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--accent-brown)]/10 text-[var(--accent-brown)] border border-[var(--accent-brown)]/30 shrink-0"
-        title="Unstaged changes"
-      >
-        M
-      </span>
-    )
-  }
-  if (status === 'staged') {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--accent-green-bg)] text-[var(--accent-green)] border border-[var(--border-chip)] shrink-0"
-        title="Staged changes"
-      >
-        S
-      </span>
-    )
-  }
-  if (status === 'staged_modified') {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--accent-brown)]/10 text-[var(--accent-brown)] border border-[var(--accent-brown)]/30 shrink-0"
-        title="Staged and unstaged changes"
-      >
-        <span className="text-[var(--accent-green)]">S</span>/M
-      </span>
-    )
-  }
-  if (status === 'staged_renamed') {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--border-sidebar)]/40 text-[var(--text-secondary)] border border-[var(--border-subtle)] shrink-0"
-        title="Renamed in Git"
-      >
-        R
-      </span>
-    )
-  }
-  if (status === 'staged_renamed_modified') {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--accent-brown)]/10 text-[var(--accent-brown)] border border-[var(--accent-brown)]/30 shrink-0"
-        title="Renamed and modified"
-      >
-        <span className="text-[var(--text-secondary)]">R</span>/M
-      </span>
-    )
-  }
-  if (isDeleted) {
-    return (
-      <span
-        className="px-1 py-[1px] rounded text-[9px] font-mono font-bold bg-[var(--danger)]/15 text-[var(--danger)] border border-[var(--danger)]/30 shrink-0"
-        title={status === 'staged_deleted' ? 'Deleted in Git (staged)' : 'Deleted (unstaged)'}
-      >
-        D
-      </span>
-    )
-  }
-  return null
-}
-
 function FileRow({
   file,
   depth = 0,
   onSelect,
-  onDelete,
   onRename,
   onRowMenu,
+  rename,
+  diffCounts,
   guides = [],
   isLast = true,
 }: {
   file: FileEntry
   depth?: number
   onSelect: (path: string) => void
-  onDelete?: (path: string) => void
   onRename?: (path: string) => void
   onRowMenu: (e: React.MouseEvent) => void
+  rename: InlineRenameProps
+  /** Diff mode only: +N/−M counts replace the status dot while loading (null). */
+  diffCounts?: { added: number; removed: number } | null
   guides?: boolean[]
   isLast?: boolean
 }) {
@@ -1457,6 +2232,8 @@ function FileRow({
   const status = useEditorStore((s) => s.fileStatusMap[file.path])
   const manifestIssues = useEditorStore((s) => s.manifestIssuesMap[file.path])
   const isDeleted = Boolean(file.deleted) || status === 'staged_deleted' || status === 'unstaged_deleted'
+  const indicator = getStatusIndicator(status, isDeleted)
+  const isRenamingThis = rename.target?.path === file.path
 
   return (
     <div
@@ -1472,54 +2249,51 @@ function FileRow({
           : 'text-[var(--text-secondary)] hover:bg-[var(--border-sidebar)]/30 hover:text-[var(--text)]'
           }`}
       >
-        <span className="w-3 shrink-0" aria-hidden="true" />
         <div
           className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
           title={file.path}
         >
           <FileIcon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[var(--text)]' : 'text-[var(--text-secondary)]/60'}`} />
-          <span className={`truncate font-sans font-medium ${isDeleted ? 'line-through text-[var(--danger)]/80 opacity-70' : ''}`}>
-            {file.name}
-          </span>
+          {isRenamingThis ? (
+            <InlineRenameInput rename={rename} label={`Rename file ${file.name}`} />
+          ) : (
+            <span
+              className={`truncate font-sans font-medium ${isDeleted ? 'line-through text-[var(--danger)]/80 opacity-70' : ''}`}
+              title="Double-click to rename"
+              onDoubleClick={(e) => {
+                if (!onRename) return
+                e.stopPropagation()
+                onRename(file.path)
+              }}
+            >
+              {file.name}
+            </span>
+          )}
         </div>
         {manifestIssues && !manifestIssues.isValid && manifestIssues.totalCount > 0 && (
           <span
             className="flex items-center text-[var(--accent-brown)] hover:opacity-80 transition-opacity shrink-0"
-            title={formatManifestTooltip(manifestIssues)}
+            data-tip={formatManifestTooltip(manifestIssues)}
           >
             <AlertTriangle size={12} className="stroke-[2.2]" />
           </span>
         )}
-        <FileStatusBadge status={status} isDeleted={isDeleted} />
-        {!isDeleted && onRename && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onRename(file.path)
-            }}
-            title={`Rename ${file.name}`}
-            className="flex items-center justify-center w-5 h-5 text-[var(--text-secondary)]/60 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[4px] transition-all cursor-pointer active:scale-[0.9] opacity-0 group-hover:opacity-100"
+        {diffCounts ? (
+          <span
+            className="shrink-0 font-mono text-[10px] leading-none"
+            aria-label={`${diffCounts.added} additions, ${diffCounts.removed} deletions`}
           >
-            <Pencil className="w-3 h-3" strokeWidth={2} />
-          </button>
-        )}
-        {!isDeleted && onDelete && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation()
-              onDelete(file.path)
-            }}
-            title={`Delete ${file.name}`}
-            className="flex items-center justify-center w-5 h-5 text-[var(--text-secondary)]/60 hover:text-[var(--danger)] hover:bg-[var(--border-sidebar)]/60 rounded-[4px] transition-all cursor-pointer active:scale-[0.9] opacity-0 group-hover:opacity-100"
-          >
-            <Trash2 className="w-3 h-3" strokeWidth={2} />
-          </button>
-        )}
+            <b className="font-medium text-[var(--dr-add-ink)]">+{diffCounts.added}</b>
+            {' '}
+            <b className="font-medium text-[var(--dr-del-ink)]">−{diffCounts.removed}</b>
+          </span>
+        ) : indicator && <StatusIndicatorBadge indicator={indicator} />}
         {!isDeleted && (
           <button
             onClick={onRowMenu}
-            title="File actions"
-            className="flex items-center justify-center w-4 h-4 text-[var(--text-secondary)]/60 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 rounded-[4px] transition-all cursor-pointer active:scale-[0.9] opacity-0 group-hover:opacity-100"
+            data-tip="File actions"
+            aria-label={`Actions for ${file.name}`}
+            className="flex items-center justify-center w-4 h-4 shrink-0 rounded-[4px] text-[var(--text-secondary)] opacity-0 transition-all cursor-pointer group-hover:opacity-100 group-focus-visible:opacity-100 focus-visible:opacity-100 hover:text-[var(--text-heading)] hover:bg-[var(--border-sidebar)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--assist-focus-ring)] active:scale-[0.9]"
           >
             <MoreHorizontal className="w-3 h-3" strokeWidth={2.25} />
           </button>

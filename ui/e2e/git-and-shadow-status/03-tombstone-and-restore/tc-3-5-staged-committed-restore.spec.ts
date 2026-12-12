@@ -33,8 +33,8 @@ test.describe('Group 3: Tombstone & Restore - TC-3.5 Staged Committed Restore', 
     await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
     await expect(row.locator('span[title="Unstaged changes"]')).toHaveCount(0)
 
-    // 3. Verify Restore button in the bottom toolbar is active and enabled
-    const restoreBtn = page.locator('button[title*="Restore"]').first()
+    // 3. Verify Restore button in the sidebar Current file footer is active and enabled
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await expect(restoreBtn).toBeEnabled()
 
     // 4. Click restore button to open modal

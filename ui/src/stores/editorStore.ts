@@ -113,6 +113,9 @@ interface EditorState {
   /** Set while an AI edit runs; path is the file it started on (null = untitled). File switches are refused meanwhile. */
   aiRun: { path: string | null } | null
   setAiRun: (run: { path: string | null } | null) => void
+  /** Diff/review mode: the live editor renders review decorations. */
+  diffMode: boolean
+  setDiffMode: (diffMode: boolean) => void
   /** Saves the open file if it has unsaved text; registered by SimpleEditor. */
   saveActiveFile: (() => Promise<boolean>) | null
   setSaveActiveFile: (save: (() => Promise<boolean>) | null) => void
@@ -325,6 +328,8 @@ export const useEditorStore = create<EditorState>((set) => ({
   setAiPendingEdit: (aiPendingEdit) => set({ aiPendingEdit }),
   aiRun: null,
   setAiRun: (aiRun) => set({ aiRun }),
+  diffMode: false,
+  setDiffMode: (diffMode) => set({ diffMode }),
   saveActiveFile: null,
   setSaveActiveFile: (saveActiveFile) => set({ saveActiveFile }),
   activeModel: null,

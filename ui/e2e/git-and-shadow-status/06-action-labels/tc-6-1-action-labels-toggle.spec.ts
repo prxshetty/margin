@@ -31,12 +31,12 @@ test.describe('Group 6: Appearance Settings - TC-6.1 Action Labels Toggle', () =
     await page.keyboard.press('Escape')
     await pace(page, 500)
 
-    // Verify text labels are visible in toolbar buttons
-    const toolbar = page.locator('.editor-bottom-bar').first()
-    await expect(toolbar).toBeVisible()
-    const stageOrSnapshotBtn = toolbar.locator('button').filter({ hasText: /Stage|Snapshot/i }).first()
+    // Verify text labels are visible in the sidebar Current file footer buttons
+    const stageOrSnapshotBtn = page.locator('[data-testid="stage-action"]')
     await expect(stageOrSnapshotBtn).toBeVisible()
-    const restoreBtn = toolbar.locator('button').filter({ hasText: /Restore/i }).first()
+    await expect(stageOrSnapshotBtn).toContainText(/Stage|Snapshot/i)
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await expect(restoreBtn).toBeVisible()
+    await expect(restoreBtn).toContainText(/Restore/i)
   })
 })

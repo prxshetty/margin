@@ -1,16 +1,20 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { PanelsControl } from '../components/PanelsControl'
 import { NovelEditor } from '../components/Editor/NovelEditor'
 import { SimpleAssist } from '../components/SimpleAssist'
 import { FileSidebar } from '../components/FileSidebar'
+import { HoverTooltip } from '../components/HoverTooltip'
 import { useEditorStore, type ApiFileItem } from '../stores/editorStore'
-import { useSettingsStore } from '../stores/settingsStore'
+import { resolveParagraphSpacing, useSettingsStore } from '../stores/settingsStore'
 import { toast } from '../stores/toastStore'
 import { SettingsModal } from '../components/SettingsModal'
 import { RestoreConfirmModal } from '../components/RestoreConfirmModal'
 import type { RestoreMode } from '../lib/restoreOptions'
 import { API_BASE } from '../lib/api'
 import { refuseWhileAiBusy, savableContent } from '../lib/aiRunGuard'
+import { openReviewFor } from '../lib/applyHarnessResult'
+import { countReview } from '../lib/diffReview'
+import { useReviewStore } from '../stores/reviewStore'
 import {
   initWorkspaceStatusSync,
   refreshWorkspaceStatus,
@@ -20,7 +24,7 @@ import {
 } from '../lib/workspaceStatus'
 
 
-const PANEL_MIN_WIDTH = 260
+const PANEL_MIN_WIDTH = 220
 const PANEL_MAX_WIDTH = 600
 const PANEL_DEFAULT_WIDTH = 320
 
@@ -138,6 +142,9 @@ export default function SimpleEditor() {
   const setDiffBaseContent = useEditorStore((s) => s.setDiffBaseContent)
   const hasCommittedVersion = useEditorStore((s) => s.hasCommittedVersion)
   const currentStatus = useEditorStore((s) => s.currentFilePath ? s.fileStatusMap[s.currentFilePath] : undefined)
+  const isAiBusy = useEditorStore((s) =>
+    Boolean(s.aiRun) || Boolean(s.aiPendingEdit?.harness && s.aiPendingEdit.filePath === s.currentFilePath)
+  )
   const isGitWorkspace = useEditorStore((s) => s.isGitWorkspace)
   const openedFiles = useEditorStore((s) => s.openedFiles)
   const { showSettings, setShowSettings, settings } = useSettingsStore()
@@ -145,6 +152,10 @@ export default function SimpleEditor() {
   const [showRestoreModal, setShowRestoreModal] = useState(false)
   const [isRestoring, setIsRestoring] = useState(false)
   const [isStaging, setIsStaging] = useState(false)
+  const [isUnstaging, setIsUnstaging] = useState(false)
+  const [diffState, setDiffState] = useState<{ filePath: string; baseContent: string; label: string; source: 'head' | 'index' | 'branch' | null; ref?: string | null; loading?: boolean } | null>(null)
+  const diffMode = useEditorStore((s) => s.diffMode)
+  const setDiffMode = useEditorStore((s) => s.setDiffMode)
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0
   const charCount = content.length
@@ -213,7 +224,9 @@ export default function SimpleEditor() {
     currentStatus === 'staged_renamed' ||
     currentStatus === 'staged_renamed_modified'
   const canRestore =
+    Boolean(currentFilePath) &&
     !isRestoring &&
+    !isAiBusy &&
     (isDeleted ||
       isRenamed ||
       (isStaged && hasCommittedVersion) ||
@@ -241,16 +254,19 @@ export default function SimpleEditor() {
     const themeMode = settings.theme
     const themeFamily = settings.theme_family || 'sand'
     const textStyle = settings.text_style || 'system'
+    const paraSpacing = resolveParagraphSpacing(settings.paragraph_spacing)
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const applyTheme = () => {
       const isDark = themeMode === 'dark' || (themeMode === 'system' && media.matches)
       root.classList.toggle('dark', isDark)
       root.dataset.themeFamily = themeFamily
       root.dataset.textStyle = textStyle
+      root.dataset.paraSpacing = paraSpacing
       localStorage.setItem('simple-dark-mode', String(isDark))
       localStorage.setItem('simple-theme-mode', themeMode)
       localStorage.setItem('simple-theme-family', themeFamily)
       localStorage.setItem('simple-text-style', textStyle)
+      localStorage.setItem('simple-para-spacing', paraSpacing)
     }
 
     applyTheme()
@@ -258,7 +274,7 @@ export default function SimpleEditor() {
 
     media.addEventListener('change', applyTheme)
     return () => media.removeEventListener('change', applyTheme)
-  }, [settings?.theme, settings?.theme_family, settings?.text_style])
+  }, [settings?.theme, settings?.theme_family, settings?.text_style, settings?.paragraph_spacing])
   const [panelOpen, setPanelOpen] = useState(true)
   const [panelWidth, setPanelWidth] = useState(() => getStoredWidth('simple-ai-panel-width', PANEL_DEFAULT_WIDTH))
   const aiDraggingRef = useRef(false)
@@ -277,6 +293,38 @@ export default function SimpleEditor() {
   useEffect(() => {
     panelWidthRef.current = panelWidth
   }, [panelWidth])
+
+  // Peek-to-reveal for the panels icon while the files sidebar is collapsed.
+  const [peekVisible, setPeekVisible] = useState(false)
+  const peekTimerRef = useRef<number | null>(null)
+  const clearPeekTimer = useCallback(() => {
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current)
+      peekTimerRef.current = null
+    }
+  }, [])
+  const scheduleHidePeek = useCallback(() => {
+    clearPeekTimer()
+    peekTimerRef.current = window.setTimeout(() => setPeekVisible(false), 2000)
+  }, [clearPeekTimer])
+  const showPeek = useCallback(() => {
+    clearPeekTimer()
+    setPeekVisible(true)
+  }, [clearPeekTimer])
+
+  // Adjust during render (codebase pattern): collapsing the files panel
+  // peeks the panel toggle, which then fades after a couple of seconds.
+  const [prevFilesOpen, setPrevFilesOpen] = useState(filesPanelOpen)
+  if (prevFilesOpen !== filesPanelOpen) {
+    setPrevFilesOpen(filesPanelOpen)
+    setPeekVisible(!filesPanelOpen)
+  }
+
+  useEffect(() => {
+    if (filesPanelOpen || !peekVisible) return
+    const t = window.setTimeout(() => setPeekVisible(false), 2500)
+    return () => window.clearTimeout(t)
+  }, [filesPanelOpen, peekVisible])
 
   const editorContainerRef = useRef<HTMLDivElement>(null)
 
@@ -495,6 +543,207 @@ export default function SimpleEditor() {
     }
   }
 
+  const handleUnstage = useCallback(async () => {
+    if (!currentFilePath || refuseWhileAiBusy()) return
+    setIsUnstaging(true)
+    try {
+      const res = await fetch(`${API_BASE}/api/workspace/unstage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: currentFilePath }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to unstage: ${err?.detail || res.statusText}`)
+        return
+      }
+      await refreshDiffBase(currentFilePath)
+      refreshWorkspaceStatus(true)
+      toast.success(isGitWorkspace ? 'Unstaged — your edits are unchanged.' : 'Snapshot removed — your edits are unchanged.')
+    } catch (err) {
+      toast.error(`Network error while unstaging: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    } finally {
+      setIsUnstaging(false)
+    }
+  }, [currentFilePath, isGitWorkspace])
+
+  const handleOpenDiff = useCallback(async (targetPath?: string, sourceOverride?: 'head' | 'index' | 'branch', refOverride?: string) => {
+    // Read fresh state: after a file switch the closure still names the old
+    // file, but the store already holds the newly selected one.
+    const store = useEditorStore.getState()
+    const path = targetPath ?? store.currentFilePath
+    if (!path) return
+    // Never render one file's baseline against another file's text: swap the
+    // stale diff for this file before the async probe below, but keep the
+    // chosen baseline (source/ref) so the baseline dropdown doesn't unmount
+    // and pop back in on every file switch. The loading state below
+    // overwrites baseContent in the same tick.
+    setDiffState((prev) => (prev && prev.filePath !== path ? { ...prev, filePath: path } : prev))
+    const docContent = path === store.currentFilePath ? store.content : ''
+    const pending = store.aiPendingEdit && store.aiPendingEdit.filePath === path
+      ? store.aiPendingEdit.previousContent
+      : null
+
+    const fetchBase = async (source: 'head' | 'index' | 'branch', ref?: string): Promise<string | null> => {
+      try {
+        const refParam = source === 'branch' && ref ? `&ref=${encodeURIComponent(ref)}` : ''
+        const res = await fetch(
+          `${API_BASE}/api/workspace/diff-base?path=${encodeURIComponent(path)}&source=${source}${refParam}`,
+          { signal: AbortSignal.timeout(8000) }
+        )
+        if (!res.ok) return null
+        const data = await res.json()
+        return data.has_base && data.base_content != null ? (data.base_content as string) : null
+      } catch {
+        return null
+      }
+    }
+
+    if (pending) {
+      setDiffState({ filePath: path, baseContent: pending, label: 'Before AI edit', source: null })
+      return
+    }
+
+    // Mount the pane for this file immediately (plain text while loading) so
+    // switching files in diff mode never flashes back to the editor surface.
+    // Keep the previous baseline selection visible during the probe (or show
+    // the usual 'index' default optimistically on first toggle) so the
+    // baseline dropdown stays mounted instead of flickering out and back.
+    setDiffState((prev) => ({
+      filePath: path,
+      baseContent: docContent,
+      label: 'Loading…',
+      source: prev?.source ?? (isGitWorkspace ? 'index' : null),
+      ref: prev?.ref ?? null,
+      loading: true,
+    }))
+    const clearLoading = () =>
+      setDiffState((prev) => (prev?.loading && prev.filePath === path ? null : prev))
+
+    let base: string | null
+    let source: 'head' | 'index' | 'branch' | null = sourceOverride ?? 'index'
+    let label = !isGitWorkspace
+      ? 'Snapshot baseline'
+      : source === 'head'
+        ? 'Git HEAD'
+        : source === 'branch'
+          ? `Branch ${refOverride ?? ''}`
+          : 'Staged baseline'
+
+    if (sourceOverride) {
+      base = await fetchBase(sourceOverride, refOverride)
+      if (base === null) {
+        toast.info(sourceOverride === 'head'
+          ? 'No committed version yet — nothing to compare against HEAD.'
+          : sourceOverride === 'branch'
+            ? `No version of this file in ${refOverride ?? 'that branch'} yet.`
+            : 'Nothing staged yet for this file.')
+        clearLoading()
+        return
+      }
+    } else {
+      base = path === store.currentFilePath ? store.diffBaseContent : null
+      // A file switch resets the cached base to null; fetch the index
+      // baseline directly instead of trusting the (just-cleared) cache.
+      if (base === null) {
+        base = await fetchBase('index')
+      }
+      // After staging, the snapshot base equals the document. Compare with the
+      // committed version instead so the user can still see what they changed.
+      if (base === null || normalizeMarkdownText(base) === normalizeMarkdownText(docContent)) {
+        const headBase = await fetchBase('head')
+        if (headBase !== null) {
+          base = headBase
+          source = 'head'
+          label = isGitWorkspace ? 'Git HEAD' : 'Snapshot baseline'
+        } else if (base === null) {
+          // No staged snapshot and no committed version (never-staged new
+          // file): diff against empty, so the file shows as all additions.
+          // A staged new file instead keeps its index base (even when it
+          // equals the document): rejecting there restores the staged text,
+          // never the synthetic empty base.
+          base = ''
+          source = null
+          label = 'New file'
+        }
+      }
+    }
+
+    if (base === null) {
+      toast.info('No baseline yet — stage or snapshot a version first.')
+      clearLoading()
+      return
+    }
+    // The file may have switched again while probing; only open for `path`
+    // if it is still the open file (or no file switch happened).
+    if (useEditorStore.getState().currentFilePath !== path) {
+      clearLoading()
+      return
+    }
+    setDiffState({ filePath: path, baseContent: base, label, source, ref: source === 'branch' ? refOverride ?? null : null })
+    // Diff mode IS review mode: decisions are available inline immediately,
+    // with any previously persisted decisions for this baseline restored.
+    const review = openReviewFor(path, base, docContent, 'manual')
+    if (review) {
+      useReviewStore.getState().openReview(review)
+    }
+  }, [isGitWorkspace])
+
+  const handleToggleDiffMode = useCallback(() => {
+    if (diffMode) {
+      setDiffMode(false)
+      setDiffState(null)
+    } else {
+      setDiffMode(true)
+      void handleOpenDiff()
+    }
+  }, [diffMode, handleOpenDiff, setDiffMode])
+
+  // Esc exits diff mode (the commit popup consumes the first Esc).
+  useEffect(() => {
+    if (!diffMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if ((e.target as HTMLElement | null)?.closest?.('input[aria-label="Commit message"]')) return
+      setDiffMode(false)
+      setDiffState(null)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [diffMode, setDiffMode])
+
+  const activeReviewKey = useReviewStore((s) => s.activeKey)
+  const reviewsMap = useReviewStore((s) => s.reviews)
+  const activeReviewRaw = activeReviewKey ? reviewsMap[activeReviewKey] : null
+  const activeReview = activeReviewRaw && activeReviewRaw.filePath === currentFilePath ? activeReviewRaw : null
+  const reviewCounts = diffMode && activeReview ? countReview(activeReview.hunks, activeReview.decisions) : null
+
+  const handleStageAll = useCallback(async () => {
+    if (!currentFilePath || refuseWhileAiBusy()) return
+    const saveOk = await handleSave()
+    if (saveOk === false) {
+      toast.error('Could not save the file — stage all cancelled.')
+      return
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/workspace/stage-all`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        toast.error(`Failed to stage all changes: ${err?.detail || res.statusText}`)
+        return
+      }
+      toast.success('Staged all changes')
+      await refreshDiffBase(currentFilePath)
+      refreshWorkspaceStatus(true)
+    } catch (err) {
+      toast.error(`Network error while staging all: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    }
+  }, [currentFilePath, handleSave])
+
   const handleOpenRestore = async () => {
     if (refuseWhileAiBusy()) return
     if (isDirty) {
@@ -503,6 +752,8 @@ export default function SimpleEditor() {
     setShowRestoreModal(true)
   }
 
+  const stageDisabled = !currentFilePath || !hasDiffChanges || isStaging || isDeleted || isAiBusy
+  const unstageDisabled = !currentFilePath || !isStaged || isUnstaging || isAiBusy
   useEffect(() => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -564,6 +815,28 @@ export default function SimpleEditor() {
             setFilesPanelOpen={setFilesPanelOpen}
             aiPanelOpen={panelOpen}
             setAiPanelOpen={setPanelOpen}
+            onStage={handleStageOrSnapshot}
+            onUnstage={handleUnstage}
+            onStageAll={handleStageAll}
+            onToggleDiff={handleToggleDiffMode}
+            onOpenDiffForFile={(path) => {
+              // Keep a branch baseline across file switches in diff mode.
+              if (diffState?.source === 'branch' && diffState.ref) void handleOpenDiff(path, 'branch', diffState.ref)
+              else void handleOpenDiff(path)
+            }}
+            onCloseDiffView={() => setDiffState(null)}
+            diffMode={diffMode}
+            diffBaseSource={diffState?.source ?? null}
+            diffBaseRef={diffState?.source === 'branch' ? diffState.ref ?? null : null}
+            onChangeDiffBase={(src, ref) => { if (diffState) void handleOpenDiff(diffState.filePath, src, ref) }}
+            onRestore={handleOpenRestore}
+            stageDisabled={stageDisabled}
+            unstageDisabled={unstageDisabled}
+            restoreDisabled={!canRestore}
+            stageLabel={isGitWorkspace ? 'Stage' : 'Snapshot'}
+            isStaging={isStaging}
+            isUnstaging={isUnstaging}
+            isRestoring={isRestoring}
           />
         </div>
         <div
@@ -582,21 +855,33 @@ export default function SimpleEditor() {
 
       {/* Floating Manuscript Editor Card */}
       <div className="editor-card flex-1 bg-[var(--bg)] border border-[var(--border-subtle)] rounded-[14px] shadow-[0_2px_8px_rgba(0,0,0,0.03),0_16px_48px_rgba(0,0,0,0.06)] flex flex-col overflow-hidden min-w-0 select-text animate-scale-in relative">
-        {/* Floating Sidebar Restore Controls inside the Editor Card */}
-        <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5">
-          {!filesPanelOpen && (
-            <button
-              onClick={() => setFilesPanelOpen(true)}
-              className="flex items-center justify-center w-7 h-7 text-[var(--text-muted)] hover:text-[var(--text-heading)] hover:bg-[var(--bg-icon)]/40 bg-transparent rounded-[6px] transition-all cursor-pointer active:scale-[0.9]"
-              title="Show files panel"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <path d="M9 3v18" />
-              </svg>
-            </button>
-          )}
-        </div>
+        {/* Peek zone: hovering the editor's left edge reveals the panel
+            toggle while the files sidebar is collapsed; it fades after a
+            couple of seconds away from the edge. */}
+        {!filesPanelOpen && (
+          <div
+            className="absolute left-0 top-0 bottom-0 w-6 z-10"
+            onMouseEnter={showPeek}
+            onMouseLeave={scheduleHidePeek}
+          />
+        )}
+        {!filesPanelOpen && (
+          <div
+            className="absolute top-4 left-4 z-20 transition-opacity duration-200"
+            style={{
+              opacity: peekVisible ? 1 : 0,
+              pointerEvents: peekVisible ? 'auto' : 'none',
+            }}
+            onMouseEnter={showPeek}
+            onMouseLeave={scheduleHidePeek}
+          >
+            <PanelsControl
+              variant="editor"
+              filesOpen={filesPanelOpen}
+              onToggleFiles={() => setFilesPanelOpen(true)}
+            />
+          </div>
+        )}
 
         {/* Deleted File Warning Banner */}
         {isDeleted && (
@@ -615,83 +900,27 @@ export default function SimpleEditor() {
           <NovelEditor showInlinePopup={true} onSave={handleSave} />
         </div>
 
-        {/* Bottom Toolbar / Status Bar - only rendered when a document is selected */}
-        {Boolean(currentFilePath) && (
-          <div className="editor-bottom-bar shrink-0 px-4 py-2 flex items-center justify-between gap-4 border-t border-[var(--border-subtle)] bg-[var(--bg)]/90 backdrop-blur-[2px] z-10 select-none">
-            {/* Left: State Actions (Stage / Snapshot -> Restore) */}
-            <div className="flex items-center gap-1.5 shrink-0 animate-fade-in">
-              {/* Stage / Snapshot */}
-              <button
-                onClick={handleStageOrSnapshot}
-                disabled={!hasDiffChanges || isStaging || isDeleted}
-                className={`px-2.5 py-1 rounded-[6px] text-[10px] font-medium shadow-sm transition-all flex items-center gap-1.5 ${
-                  hasDiffChanges && !isStaging && !isDeleted
-                    ? 'bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] hover:border-[var(--text-secondary)] text-[var(--text)] hover:text-[var(--text-heading)] cursor-pointer active:scale-[0.98]'
-                    : 'bg-[var(--bg-disabled)]/40 border border-transparent text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                }`}
-                title={
-                  isDeleted
-                    ? isGitWorkspace
-                      ? 'Cannot stage a deleted file'
-                      : 'Cannot snapshot a deleted file'
-                    : !hasDiffChanges
-                    ? isGitWorkspace
-                      ? 'No changes to stage'
-                      : 'No changes to snapshot'
-                    : isGitWorkspace
-                    ? 'Stage current changes'
-                    : 'Snapshot current baseline'
-                }
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    hasDiffChanges && !isDeleted ? 'bg-[var(--accent-brown)]' : 'bg-[var(--text-disabled)]'
-                  }`}
-                />
-                {settings?.show_file_action_labels && <span>{isGitWorkspace ? 'Stage' : 'Snapshot'}</span>}
-              </button>
-
-              {/* Restore (Undo / Revert to staged or snapshot version) */}
-              <button
-                onClick={handleOpenRestore}
-                disabled={!canRestore}
-                className={`px-2.5 py-1 rounded-[6px] text-[10px] font-medium shadow-sm transition-all flex items-center gap-1.5 ${
-                  canRestore
-                    ? 'bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] hover:border-[var(--danger)] text-[var(--text)] hover:text-[var(--danger)] cursor-pointer active:scale-[0.98]'
-                    : 'bg-[var(--bg-disabled)]/40 border border-transparent text-[var(--text-disabled)] cursor-not-allowed opacity-60'
-                }`}
-                title={
-                  isDeleted
-                    ? isGitWorkspace
-                      ? 'Restore deleted file from repository'
-                      : 'Restore deleted file from snapshot baseline'
-                    : !canRestore
-                    ? 'No changes to restore'
-                    : isGitWorkspace
-                    ? isStaged && hasCommittedVersion
-                      ? 'Restore committed baseline version (unstage & revert)'
-                      : 'Restore staged/baseline version'
-                    : 'Restore snapshot baseline'
-                }
-              >
-                <RotateCcw className="w-3 h-3" />
-                {settings?.show_file_action_labels && <span>Restore</span>}
-              </button>
+        {/* Bottom bar keeps only the stats pill; file actions live in the sidebar footer. */}
+        {Boolean(currentFilePath) && settings?.editor_stats && settings.editor_stats !== 'none' && (
+          <div className="editor-bottom-bar shrink-0 px-4 py-2 flex items-center justify-end gap-4 border-t border-[var(--border-subtle)] bg-[var(--bg)]/90 backdrop-blur-[2px] z-10 select-none">
+            <div className="px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none animate-fade-in">
+              {settings.editor_stats === 'words' && `${wordCount} words`}
+              {settings.editor_stats === 'characters' && `${charCount} characters`}
+              {settings.editor_stats === 'both' && `${wordCount} words · ${charCount} chars`}
             </div>
-
-            {/* Right: Stats Pill */}
-            {settings?.editor_stats && settings.editor_stats !== 'none' && (
-              <div className="shrink-0 flex items-center justify-end animate-fade-in">
-                <div className="px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none">
-                  {settings.editor_stats === 'words' && `${wordCount} words`}
-                  {settings.editor_stats === 'characters' && `${charCount} characters`}
-                  {settings.editor_stats === 'both' && `${wordCount} words · ${charCount} chars`}
-                </div>
-              </div>
-            )}
           </div>
         )}
 
+        {/* Review counter: subtle, bottom-left (stats pill owns bottom-right). */}
+        {diffMode && reviewCounts && reviewCounts.total > 0 && (
+          <div className="absolute bottom-4 left-4 z-10 px-2.5 py-1 bg-[var(--bg)]/80 backdrop-blur-[2px] border border-[var(--border-subtle)] rounded-[6px] text-[10px] text-[var(--text-secondary)] font-medium shadow-sm select-none animate-fade-in">
+            {[
+              reviewCounts.accepted > 0 ? `${reviewCounts.accepted} accepted` : null,
+              reviewCounts.remaining > 0 ? `${reviewCounts.remaining} pending` : null,
+              `${reviewCounts.total} changes`,
+            ].filter(Boolean).join(' · ')}
+          </div>
+        )}
       </div>
 
       {/* Right Sidebar (SimpleAssist) with Slide/Fade Transition */}
@@ -742,6 +971,8 @@ export default function SimpleEditor() {
           )}
         />
       )}
+
+      <HoverTooltip />
     </div>
   )
 }

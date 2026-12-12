@@ -9,7 +9,7 @@ test.describe('Group 2: File Operations - TC-2.1 Create File & Section Folder', 
     const newFileName = `char-${uniqueId}.md`
 
     // 1. Hover on characters/ and click '+' icon
-    const charactersHeader = page.locator('.group').filter({ hasText: /^characters\//i }).first()
+    const charactersHeader = page.locator('.group').filter({ hasText: /^characters/i }).first()
     await charactersHeader.hover()
     const addFileBtn = charactersHeader.locator('button[title*="New file"]').first()
     await expect(addFileBtn).toBeVisible()
@@ -26,10 +26,9 @@ test.describe('Group 2: File Operations - TC-2.1 Create File & Section Folder', 
     const createdRow = page.locator('.group').filter({ hasText: newFileName }).first()
     await expect(createdRow).toBeVisible()
 
-    // 4. Create new Section Folder via New Folder button
-    const newFolderBtn = page.locator('button[title="New Folder"]').first()
-    await expect(newFolderBtn).toBeVisible()
-    await newFolderBtn.click()
+    // 4. Create new Section Folder via the header's New file or folder menu
+    await page.locator('button[title="New file or folder"]').first().click()
+    await page.getByRole('button', { name: /New folder/i }).first().click()
     const folderInput = page.locator('input[placeholder*="world_building"]').first()
     await expect(folderInput).toBeVisible()
     const newFolderName = `locs${uniqueId}`
@@ -38,7 +37,7 @@ test.describe('Group 2: File Operations - TC-2.1 Create File & Section Folder', 
     await pace(page, 1000)
 
     // Verify new folder appears in sidebar
-    const createdFolder = page.locator('.group').filter({ hasText: new RegExp(`^${newFolderName}/`, 'i') }).first()
+    const createdFolder = page.locator('.group').filter({ hasText: new RegExp(`^${newFolderName}`, 'i') }).first()
     await expect(createdFolder).toBeVisible()
 
     // Cleanup: Delete the created test file

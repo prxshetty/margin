@@ -27,6 +27,15 @@ class StageFileRequest(BaseModel):
     content: Optional[str] = None
 
 
+class CommitFileRequest(BaseModel):
+    path: str
+    message: str
+
+
+class CommitWorkspaceRequest(BaseModel):
+    message: str
+
+
 def _resolve_existing_dir(raw: str | None) -> Path:
     """Validate a workspace path argument: absolute, resolvable, an existing
     directory. Shared by the git endpoints so their 400s stay identical."""
@@ -103,10 +112,18 @@ def get_workspace_status():
         raise HTTPException(status_code=500, detail="Failed to get workspace status.")
 
 
-@router.get("/diff-base")
-def get_diff_base(path: str):
+@router.get("/branches")
+def list_branches():
     try:
-        return storage.get_diff_base(path)
+        return storage.list_branches()
+    except Exception:
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.get("/diff-base")
+def get_diff_base(path: str, source: str = "index", ref: str = ""):
+    try:
+        return storage.get_diff_base(path, source=source, ref=ref)
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="File not found.")
     except PermissionError:
@@ -150,6 +167,92 @@ def restore_diff_base(req: RestoreDiffBaseRequest):
     except Exception:
         raise HTTPException(status_code=500, detail="An internal error occurred.")
 
+
+
+@router.post("/commit")
+def commit_file(req: CommitFileRequest):
+    """Commit one path in git (stages its current content first)."""
+    try:
+        res = storage.commit_file(req.path, req.message)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to commit file."))
+        return res
+    except HTTPException:
+        raise
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File not found.")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to commit file")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.post("/stage-all")
+def stage_workspace():
+    """Stage every change in the workspace (git add -A; no message involved)."""
+    try:
+        res = storage.stage_workspace()
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to stage changes."))
+        return res
+    except HTTPException:
+        raise
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to stage workspace")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.post("/commit-all")
+def commit_workspace(req: CommitWorkspaceRequest):
+    """Commit every change in the workspace."""
+    try:
+        res = storage.commit_workspace(req.message)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to commit."))
+        return res
+    except HTTPException:
+        raise
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to commit workspace")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
+
+
+@router.post("/unstage")
+def unstage_file(req: StageFileRequest):
+    """Unstage one path while preserving the working copy."""
+    try:
+        res = storage.unstage_file(req.path)
+        if not res.get("success"):
+            raise HTTPException(status_code=400, detail=res.get("error", "Failed to unstage file."))
+        return res
+    except HTTPException:
+        raise
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="File not found.")
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Failed to unstage file")
+        raise HTTPException(status_code=500, detail="An internal error occurred.")
 
 
 @router.post("/stage")

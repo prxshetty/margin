@@ -1,5 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=SUSE:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap');
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* App chrome uses SUSE; paths/status/meta use JetBrains Mono. The editor's
+   own faces (--font-editor / --font-editor-heading) keep their original stack
+   so manuscript typography is unaffected by the chrome font change. */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+}
 
 /* ── Light theme ─────────────────────────── */
 :root {
@@ -55,13 +64,14 @@
   --ai-diff-highlight: rgba(52, 101, 56, 0.10);
   --ai-diff-border: rgba(52, 101, 56, 0.35);
 
-  --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-editor: var(--font-ui);
+  --font-ui: 'SUSE', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-editor: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-editor-heading: var(--font-editor);
-  --font-code: ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
+  --font-code: 'JetBrains Mono', ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, monospace;
   --editor-font-size: 0.9375rem;
   --editor-line-height: 1.75;
   --editor-letter-spacing: 0;
+  --editor-para-gap: 0.75em;
 }
 
 /* ── Dark theme ──────────────────────────── */
@@ -147,6 +157,16 @@
   --font-editor-heading: "Avenir Next", Avenir, "Trebuchet MS", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --editor-font-size: 0.96rem;
   --editor-line-height: 1.76;
+}
+
+/* ── Paragraph spacing ──────────────────── */
+/* 'normal' (and a missing/unknown value) use the :root default above. */
+:root[data-para-spacing="compact"] {
+  --editor-para-gap: 0.45em;
+}
+
+:root[data-para-spacing="relaxed"] {
+  --editor-para-gap: 1.05em;
 }
 
 .theme-font-preview-system {
@@ -608,7 +628,7 @@
 }
 
 .ai-diff-block + .ai-diff-block {
-  margin-top: -0.75em;
+  margin-top: calc(var(--editor-para-gap, 0.75em) * -1);
 }
 
 .inline-chip .chip-glyph {
@@ -699,7 +719,7 @@ body {
 /* ── Prose typography ────────────────── */
 
 .prose p {
-  margin: 0.75em 0;
+  margin: var(--editor-para-gap, 0.75em) 0;
 }
 
 .prose h1, .prose h2, .prose h3, .prose h4 {
@@ -1368,6 +1388,334 @@ body {
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
   opacity: 0.7;
+}
+
+/* ── Hunk-level diff review card ──────────────────────────────────────────────
+   Tints are mixed from the theme's own --accent-green / --danger, so the card
+   reads correctly in every light and dark theme family without brand literals. */
+.dr-root {
+  --dr-add: var(--accent-green);
+  --dr-del: var(--danger);
+  --dr-gut: 30px;
+  --dr-add-bg: color-mix(in srgb, var(--dr-add) 12%, var(--bg-elevated));
+  --dr-del-bg: color-mix(in srgb, var(--dr-del) 10%, var(--bg-elevated));
+  --dr-add-ink: color-mix(in srgb, var(--dr-add) 78%, var(--text));
+  --dr-del-ink: color-mix(in srgb, var(--dr-del) 78%, var(--text));
+  --dr-gut-bg: color-mix(in srgb, var(--text) 5%, var(--bg-elevated));
+  font-family: var(--font-ui);
+  user-select: text;
+  flex-shrink: 0;
+}
+
+.dr-root :is(button, input, textarea, .dr-hunk):focus-visible {
+  outline: 2px solid var(--accent-brown);
+  outline-offset: 1px;
+}
+
+.dr-affordance {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 1px 5px;
+}
+
+.dr-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+.dr-toggle:hover { background: var(--bg-hover); color: var(--text-heading); }
+.dr-chevron { flex: none; transition: transform 200ms ease; }
+.dr-chevron.is-open { transform: rotate(90deg); }
+.dr-title { font-weight: 500; color: var(--text-heading); white-space: nowrap; }
+.dr-stat { display: inline-flex; align-items: center; gap: 4px; font: 500 10.5px/16px var(--font-code); white-space: nowrap; }
+.dr-stat .is-add { color: var(--dr-add-ink); font-weight: 500; }
+.dr-stat .is-del { color: var(--dr-del-ink); font-weight: 500; }
+.dr-bar { display: inline-flex; gap: 2px; margin-left: 1px; }
+.dr-bar i { width: 7px; height: 7px; border-radius: 2px; }
+.dr-bar i.is-add { background: color-mix(in srgb, var(--dr-add) 80%, var(--bg-elevated)); }
+.dr-bar i.is-del { background: color-mix(in srgb, var(--dr-del) 80%, var(--bg-elevated)); }
+.dr-hunk-count { font: 10px/16px var(--font-code); color: var(--text-muted); white-space: nowrap; margin-left: auto; }
+.dr-reviewed, .dr-pending { flex: none; font-size: 9.5px; line-height: 15px; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
+.dr-reviewed { color: var(--dr-add-ink); background: color-mix(in srgb, var(--dr-add) 12%, var(--bg-elevated)); }
+.dr-pending { color: var(--accent-brown); background: var(--bg-hover); }
+
+.dr-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  overflow: hidden;
+  margin-bottom: 6px;
+  animation: dr-in 200ms ease both;
+}
+@keyframes dr-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.dr-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 9px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-hover);
+  min-width: 0;
+}
+.dr-repo { flex: none; font-size: 11px; color: var(--text-secondary); }
+.dr-slash { flex: none; font-size: 11px; color: var(--text-muted); }
+.dr-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px/16px var(--font-code); color: var(--text-muted); }
+.dr-path b { font-weight: 500; color: var(--text); }
+.dr-spacer { flex: 1; min-width: 2px; }
+
+.dr-scroll { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
+
+.dr-hunk { border-bottom: 1px solid var(--border-subtle); }
+.dr-hunk:last-child { border-bottom: 0; }
+.dr-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px calc(2 * var(--dr-gut) + 10px);
+  min-height: 24px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--text) 2.5%, var(--bg-elevated));
+  font: 10.5px/18px var(--font-code);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dr-sig { font-style: normal; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+
+.dr-line {
+  display: grid;
+  grid-template-columns: var(--dr-gut) var(--dr-gut) minmax(0, 1fr);
+  font: 10.5px/18px var(--font-code);
+  color: color-mix(in srgb, var(--text) 80%, var(--bg-elevated));
+  transition: background-color 200ms ease;
+}
+.dr-line > i {
+  font-style: normal;
+  font-size: 10px;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--text-muted);
+  background: var(--dr-gut-bg);
+  user-select: none;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.dr-code { position: relative; padding: 0 8px 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dr-code::before { content: ""; position: absolute; left: 5px; top: 0; width: 9px; text-align: center; user-select: none; }
+.dr-line.is-ctx { color: var(--text-muted); }
+.dr-line.is-del { background: var(--dr-del-bg); }
+.dr-line.is-del > i { background: color-mix(in srgb, var(--dr-del) 18%, var(--bg-elevated)); color: var(--dr-del-ink); }
+.dr-line.is-del .dr-code::before { content: "\2212"; color: var(--dr-del-ink); }
+.dr-line.is-add { background: var(--dr-add-bg); }
+.dr-line.is-add > i { background: color-mix(in srgb, var(--dr-add) 20%, var(--bg-elevated)); color: var(--dr-add-ink); }
+.dr-line.is-add .dr-code::before { content: "+"; color: var(--dr-add-ink); }
+
+.dr-thread {
+  position: relative;
+  padding: 8px 10px 8px calc(2 * var(--dr-gut) + 10px);
+  background: var(--bg-hover);
+  border-block: 1px solid var(--border-subtle);
+}
+.dr-thread::before {
+  content: "";
+  position: absolute;
+  left: calc(2 * var(--dr-gut) + 2px);
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent-brown);
+}
+.dr-by { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dr-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent-brown) 18%, var(--bg-elevated));
+  color: var(--accent-brown);
+  font: 500 9px/1 var(--font-code);
+}
+.dr-name { font-size: 10.5px; font-weight: 500; color: var(--text-heading); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-time { flex: none; font-size: 9.5px; color: var(--text-muted); }
+.dr-act { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.dr-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 9.5px;
+  line-height: 14px;
+  cursor: pointer;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease, transform 200ms ease;
+}
+.dr-action:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-heading); }
+.dr-action:active:not(:disabled) { transform: translateY(1px); }
+.dr-action:disabled { opacity: 0.5; cursor: default; }
+.dr-accept { color: var(--dr-add-ink); border-color: color-mix(in srgb, var(--dr-add) 35%, var(--border-subtle)); }
+.dr-accept:hover:not(:disabled) { background: var(--dr-add-bg); color: var(--dr-add-ink); }
+.dr-reject:hover:not(:disabled) { color: var(--dr-del-ink); background: var(--dr-del-bg); }
+.dr-quiet { border-color: transparent; background: transparent; }
+.dr-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 6px; font-size: 9.5px; line-height: 14px; }
+.dr-chip.is-accepted { color: var(--dr-add-ink); background: var(--dr-add-bg); }
+.dr-chip.is-rejected { color: var(--dr-del-ink); background: var(--dr-del-bg); }
+.dr-chip.is-edited { color: var(--accent-brown); background: var(--bg-hover); }
+.dr-comment {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 5px 0 0 32px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: 10px/16px var(--font-ui);
+  transition: border-color 200ms ease;
+}
+.dr-comment::placeholder { color: var(--text-muted); }
+.dr-comment:focus { border-color: var(--accent-brown); outline: none; }
+.dr-edit { margin: 6px 0 0 32px; }
+.dr-edit-input {
+  display: block;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: 10.5px/17px var(--font-code);
+  white-space: pre-wrap;
+  resize: vertical;
+}
+.dr-edit-input:focus { border-color: var(--accent-brown); outline: none; }
+.dr-edit-actions { display: flex; gap: 4px; margin-top: 5px; }
+
+@media (max-width: 360px) {
+  .dr-root { --dr-gut: 24px; }
+  .dr-hunk-count, .dr-pending { display: none; }
+  .dr-thread { padding-left: 12px; }
+  .dr-thread::before { left: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-root, .dr-root *, .dr-root *::before, .dr-root *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Diff green/red tokens, global so the sidebar counts and the diff pane
+   share the editor review palette (previously scoped to the removed
+   chat-mounted review panel). Derived from theme vars: theme-safe. */
+:root {
+  --dr-add: var(--accent-green);
+  --dr-del: var(--danger);
+  --dr-add-bg: color-mix(in srgb, var(--dr-add) 12%, var(--bg-elevated));
+  --dr-del-bg: color-mix(in srgb, var(--dr-del) 10%, var(--bg-elevated));
+  --dr-add-ink: color-mix(in srgb, var(--dr-add) 78%, var(--text));
+  --dr-del-ink: color-mix(in srgb, var(--dr-del) 78%, var(--text));
+}
+
+/* Custom hover tooltip: no native bubble, no shadow, never clipped. */
+.ht-tip {
+  position: fixed;
+  z-index: 80;
+  max-width: 240px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font: 500 11px/1.4 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: ht-in 120ms ease-out both;
+}
+@keyframes ht-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ht-tip { animation: none; }
+}
+
+.dv-actions {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin: 0 0 0 6px; vertical-align: middle; font-family: var(--font-ui);
+  transform: translateY(-3px);
+  user-select: none;
+  /* Hover-reveal: inline actions stay invisible until their paragraph is
+     hovered or focused, so reviewing never crowds the prose. The widget
+     keeps its inline space, so revealing causes no layout shift. */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.ProseMirror p:hover .dv-actions,
+.ProseMirror p:focus-within .dv-actions,
+.ProseMirror > .dv-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.dv-actions button { pointer-events: auto; }
+.dv-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 6px; border: 1px solid var(--border-subtle); border-radius: 7px;
+  background: var(--bg-elevated); color: var(--text-secondary);
+  font: 500 11px/1.4 var(--font-ui); cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.dv-btn:hover { background: var(--bg-hover); color: var(--text-heading); }
+.dv-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dv-btn-accept { color: var(--accent-green); border-color: color-mix(in srgb, var(--accent-green) 45%, var(--border-subtle)); }
+.dv-btn-accept:hover { color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 12%, var(--bg-elevated)); }
+.dv-btn-reject:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border-subtle)); }
+
+/* Live-editor review decorations: word marks + ghost removals. */
+.review-add-word {
+  background: color-mix(in srgb, var(--dr-add) 34%, transparent);
+  border-radius: 3px;
+  padding: 0 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.review-ghost {
+  display: block;
+  margin: 2px 0 4px;
+  padding: 0;
+  color: var(--dr-del-ink);
+  opacity: 0.8;
+  user-select: none;
+  pointer-events: none;
+}
+.review-ghost > :is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre) {
+  margin: 0;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--dr-del-ink) 55%, transparent);
+}
+.review-ghost .review-word-del {
+  color: var(--dr-del);
+  font-weight: 600;
+}
+.dv-btn:focus-visible { outline: 2px solid var(--assist-focus-ring); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .dv-btn, .dv-actions { transition: none; }
 }
 
 

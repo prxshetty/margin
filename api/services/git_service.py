@@ -11,6 +11,22 @@ import tempfile
 import re
 
 
+def _run_git(*args, **kwargs):
+    """Run a git subprocess with literal pathspecs.
+
+    Sets GIT_LITERAL_PATHSPECS=1 so pathspec arguments like ``./ch*.md``
+    are treated as literal filenames, never globs — without it, operations
+    on a file named ``ch*.md`` or ``Draft [v2].md`` can silently hit
+    sibling files (restore/stage/remove included). Resolves the subprocess
+    module through the same file_storage seam the init code has always
+    used, so tests monkeypatching ``subprocess.run`` keep working.
+    """
+    file_storage = sys.modules.get("api.services.file_storage")
+    subp = getattr(file_storage, "subprocess", subprocess) if file_storage else subprocess
+    kwargs["env"] = {**os.environ, "GIT_LITERAL_PATHSPECS": "1"}
+    return subp.run(*args, **kwargs)
+
+
 def _normalize_markdown_content(text: str) -> str:
     """Normalize markdown content for comparison across editors and platforms.
 
@@ -61,7 +77,7 @@ def is_git_available() -> Dict[str, Any]:
         return {"available": False, "version": None, "path": None}
 
     try:
-        res = subprocess.run(
+        res = _run_git(
             [git_bin, "--version"],
             capture_output=True,
             text=True,
@@ -113,7 +129,7 @@ def _ensure_gitignore(path_obj: Path) -> None:
 def _ensure_git_author_config(subp, git_bin: str, path_obj: Path) -> None:
     """Configure local fallback author identity if not already set globally or locally."""
     try:
-        chk_name = subp.run(
+        chk_name = _run_git(
             [git_bin, "config", "user.name"],
             cwd=str(path_obj),
             capture_output=True,
@@ -121,14 +137,14 @@ def _ensure_git_author_config(subp, git_bin: str, path_obj: Path) -> None:
             timeout=5,
         )
         if chk_name.returncode != 0 or not chk_name.stdout.strip():
-            subp.run(
+            _run_git(
                 [git_bin, "config", "user.name", "Margin"],
                 cwd=str(path_obj),
                 capture_output=True,
                 text=True,
                 timeout=5,
             )
-        chk_email = subp.run(
+        chk_email = _run_git(
             [git_bin, "config", "user.email"],
             cwd=str(path_obj),
             capture_output=True,
@@ -136,7 +152,7 @@ def _ensure_git_author_config(subp, git_bin: str, path_obj: Path) -> None:
             timeout=5,
         )
         if chk_email.returncode != 0 or not chk_email.stdout.strip():
-            subp.run(
+            _run_git(
                 [git_bin, "config", "user.email", "margin@local"],
                 cwd=str(path_obj),
                 capture_output=True,
@@ -150,7 +166,7 @@ def _ensure_git_author_config(subp, git_bin: str, path_obj: Path) -> None:
 def _run_git_init_command(subp, git_bin: str, path_obj: Path) -> bool:
     """Run git init, attempting with -b main first."""
     try:
-        subp.run(
+        _run_git(
             [git_bin, "init", "-b", "main"],
             cwd=str(path_obj),
             capture_output=True,
@@ -161,7 +177,7 @@ def _run_git_init_command(subp, git_bin: str, path_obj: Path) -> bool:
         return True
     except (subprocess.SubprocessError, OSError):
         try:
-            subp.run(
+            _run_git(
                 [git_bin, "init"],
                 cwd=str(path_obj),
                 capture_output=True,
@@ -177,7 +193,7 @@ def _run_git_init_command(subp, git_bin: str, path_obj: Path) -> bool:
 def _stage_and_commit_initial(subp, git_bin: str, path_obj: Path, git_info: Dict[str, Any]) -> None:
     """Stage all files and create the initial commit."""
     try:
-        subp.run(
+        _run_git(
             [git_bin, "add", "--", "."],
             cwd=str(path_obj),
             capture_output=True,
@@ -191,7 +207,7 @@ def _stage_and_commit_initial(subp, git_bin: str, path_obj: Path, git_info: Dict
         return
 
     try:
-        res_commit = subp.run(
+        res_commit = _run_git(
             [git_bin, "commit", "-m", "Initial workspace scaffold"],
             cwd=str(path_obj),
             capture_output=True,
@@ -202,7 +218,7 @@ def _stage_and_commit_initial(subp, git_bin: str, path_obj: Path, git_info: Dict
             git_info["committed"] = True
             git_info["staged"] = False
             try:
-                subp.run(
+                _run_git(
                     [git_bin, "branch", "-M", "main"],
                     cwd=str(path_obj),
                     capture_output=True,
@@ -267,7 +283,7 @@ def _init_git_repo(path_obj: Path, auto_commit: bool = True) -> Dict[str, Any]:
 
     # Check if path_obj is already inside a git work tree
     try:
-        res = subp.run(
+        res = _run_git(
             [git_bin, "rev-parse", "--show-toplevel"],
             cwd=str(path_obj),
             capture_output=True,
@@ -307,7 +323,7 @@ def is_git_repo(workspace_dir: Path) -> bool:
     if (workspace_dir / ".git").exists():
         return True
     try:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "rev-parse", "--is-inside-work-tree"],
             cwd=str(workspace_dir.resolve()),
             capture_output=True,
@@ -322,7 +338,7 @@ def is_git_repo(workspace_dir: Path) -> bool:
 def is_git_tracked(workspace_dir: Path, rel_path: str) -> bool:
     """Check if a specific workspace-relative file is tracked in git."""
     try:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "ls-files", "--error-unmatch", "--", rel_path],
             cwd=str(workspace_dir.resolve()),
             capture_output=True,
@@ -338,7 +354,7 @@ def _resolve_git_root(workspace_root: Path) -> Path:
     if (workspace_root / ".git").exists():
         return workspace_root
     try:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "rev-parse", "--show-toplevel"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -363,7 +379,7 @@ def get_git_tracked_files(workspace_dir: Path) -> Set[str]:
     workspace_root = workspace_dir.resolve()
     git_root = _resolve_git_root(workspace_root)
 
-    res_ls = subprocess.run(
+    res_ls = _run_git(
         ["git", "ls-files", "-z", "--full-name"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -396,7 +412,7 @@ def get_git_deleted_files(workspace_dir: Path) -> List[str]:
     workspace_root = workspace_dir.resolve()
     git_root = _resolve_git_root(workspace_root)
 
-    res = subprocess.run(
+    res = _run_git(
         ["git", "status", "--porcelain=v1", "-z", "--", "."],
         cwd=str(workspace_root),
         capture_output=True,
@@ -446,7 +462,7 @@ def get_git_rename_source(workspace_root: Path, rel_path: str) -> Optional[str]:
     git_root = _resolve_git_root(workspace_root)
 
     try:
-        res_status = subprocess.run(
+        res_status = _run_git(
             ["git", "status", "--porcelain=v1", "-z", "--", "."],
             cwd=str(workspace_root),
             capture_output=True,
@@ -522,7 +538,7 @@ def stage_git_file(workspace_root: Path, rel_path: str, content: Optional[str] =
             raise FileNotFoundError(f"File not found: {rel_path}")
         content = full_path.read_text(encoding="utf-8")
 
-    res = subprocess.run(
+    res = _run_git(
         ["git", "add", "--", f"./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -532,7 +548,7 @@ def stage_git_file(workspace_root: Path, rel_path: str, content: Optional[str] =
         timeout=10,
     )
     if res.returncode != 0:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "add", "--", rel_path],
             cwd=str(workspace_root),
             capture_output=True,
@@ -546,7 +562,7 @@ def stage_git_file(workspace_root: Path, rel_path: str, content: Optional[str] =
 
     staged_content = content
     for spec in [f":./{rel_path}", f":{rel_path}"]:
-        res_show = subprocess.run(
+        res_show = _run_git(
             ["git", "show", spec],
             cwd=str(workspace_root),
             capture_output=True,
@@ -570,9 +586,132 @@ def stage_git_file(workspace_root: Path, rel_path: str, content: Optional[str] =
     }
 
 
+def commit_git_file(workspace_root: Path, rel_path: str, message: str) -> Dict[str, Any]:
+    """Commit one file's current content (stages it first, --only this path)."""
+    msg = message.strip()
+    if not msg:
+        raise ValueError("Commit message is required")
+
+    _ensure_git_author_config(subprocess, "git", workspace_root)
+
+    res_add = _run_git(
+        ["git", "add", "--", f"./{rel_path}"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=10,
+    )
+    if res_add.returncode != 0:
+        raise RuntimeError(f"Git add failed: {res_add.stderr or res_add.stdout}")
+
+    res_commit = _run_git(
+        ["git", "commit", "-m", msg, "--only", "--", f"./{rel_path}"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_commit.returncode != 0:
+        raise RuntimeError(f"Git commit failed: {res_commit.stderr or res_commit.stdout}")
+
+    res_hash = _run_git(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=5,
+    )
+    commit_hash = res_hash.stdout.strip() if res_hash.returncode == 0 else ""
+    return {"success": True, "is_git": True, "path": rel_path, "commit": commit_hash}
+
+
+def stage_git_workspace(workspace_root: Path) -> Dict[str, Any]:
+    """Stage every change in the workspace (git add -A; staging has no message)."""
+    res_add = _run_git(
+        ["git", "add", "-A", "--", "."],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_add.returncode != 0:
+        raise RuntimeError(f"Git add failed: {res_add.stderr or res_add.stdout}")
+    return {"success": True, "is_git": True, "path": None}
+
+
+def commit_git_workspace(workspace_root: Path, message: str) -> Dict[str, Any]:
+    """Commit every change in the workspace (git add -A, then commit)."""
+    msg = message.strip()
+    if not msg:
+        raise ValueError("Commit message is required")
+
+    _ensure_git_author_config(subprocess, "git", workspace_root)
+
+    # Scope to this workspace: in a subfolder of a larger repo, a bare
+    # `git add -A` + `git commit` would sweep in changes staged elsewhere.
+    res_add = _run_git(
+        ["git", "add", "-A", "--", "."],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_add.returncode != 0:
+        raise RuntimeError(f"Git add failed: {res_add.stderr or res_add.stdout}")
+
+    res_status = _run_git(
+        ["git", "status", "--porcelain", "--", "."],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=5,
+    )
+    if res_status.returncode == 0 and not res_status.stdout.strip():
+        raise ValueError("Nothing to commit — there are no changes in this workspace.")
+
+    res_commit = _run_git(
+        ["git", "commit", "-m", msg, "--", "."],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+    )
+    if res_commit.returncode != 0:
+        output = res_commit.stderr or res_commit.stdout
+        if "nothing to commit" in output.lower():
+            raise ValueError("Nothing to commit — there are no changes in this workspace.")
+        raise RuntimeError(f"Git commit failed: {output}")
+
+    res_hash = _run_git(
+        ["git", "rev-parse", "--short", "HEAD"],
+        cwd=str(workspace_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=5,
+    )
+    commit_hash = res_hash.stdout.strip() if res_hash.returncode == 0 else ""
+    return {"success": True, "is_git": True, "path": None, "commit": commit_hash}
+
+
 def delete_git_file(workspace_root: Path, rel_path: str) -> bool:
     """Stage deletion of a tracked file in git."""
-    res = subprocess.run(
+    res = _run_git(
         ["git", "rm", "-f", "--", rel_path],
         cwd=str(workspace_root),
         capture_output=True,
@@ -588,7 +727,7 @@ def delete_git_file(workspace_root: Path, rel_path: str) -> bool:
 
 def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
     """Stage rename of a tracked file in git."""
-    res = subprocess.run(
+    res = _run_git(
         ["git", "mv", "-f", "--", old_rel, new_rel],
         cwd=str(workspace_root),
         capture_output=True,
@@ -607,7 +746,7 @@ def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
         new_path.parent.mkdir(parents=True, exist_ok=True)
         old_path.rename(new_path)
 
-    res_add = subprocess.run(
+    res_add = _run_git(
         ["git", "add", "--", new_rel],
         cwd=str(workspace_root),
         capture_output=True,
@@ -619,7 +758,7 @@ def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
     if res_add.returncode != 0:
         raise RuntimeError(f"Git add failed during rename fallback: {res_add.stderr or res_add.stdout}")
 
-    res_rm = subprocess.run(
+    res_rm = _run_git(
         ["git", "rm", "--cached", "-f", "--", old_rel],
         cwd=str(workspace_root),
         capture_output=True,
@@ -634,14 +773,115 @@ def rename_git_file(workspace_root: Path, old_rel: str, new_rel: str) -> bool:
     return True
 
 
-def get_git_diff_base(workspace_root: Path, rel_path: str) -> Dict[str, Any]:
-    """Resolve diff base content for a document from Git index or HEAD."""
+def _validate_branch_ref(ref: str) -> str:
+    """Reject refs that could be parsed as git options or are malformed."""
+    ref = (ref or "").strip()
+    if (
+        not ref
+        or ref.startswith("-")
+        or ".." in ref
+        or ref.startswith("/")
+        or ref.endswith("/")
+        or ref.endswith(".lock")
+        or not re.fullmatch(r"[A-Za-z0-9._/-]+", ref)
+    ):
+        raise ValueError(f"Invalid branch ref: {ref!r}")
+    return ref
+
+
+def list_git_branches(workspace_root: Path) -> Dict[str, Any]:
+    """Local and remote branch names (short form), current branch first-class."""
+    current = None
+    try:
+        res_cur = _run_git(
+            ["git", "branch", "--show-current"],
+            cwd=str(workspace_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5,
+        )
+        if res_cur.returncode == 0 and res_cur.stdout.strip():
+            current = res_cur.stdout.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    parsed: List[tuple] = []
+    try:
+        res = _run_git(
+            ["git", "branch", "-a", "--format=%(refname)"],
+            cwd=str(workspace_root), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5,
+        )
+        if res.returncode == 0:
+            for line in res.stdout.splitlines():
+                name = line.strip()
+                is_remote = False
+                if name.startswith("refs/heads/"):
+                    name = name[len("refs/heads/"):]
+                elif name.startswith("refs/remotes/"):
+                    name = name[len("refs/remotes/"):]
+                    is_remote = True
+                else:
+                    continue
+                if not name or name == "HEAD" or name.endswith("/HEAD"):
+                    continue
+                if name not in [n for n, _ in parsed]:
+                    parsed.append((name, is_remote))
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    # Locals first, then remotes, each alphabetical.
+    parsed.sort(key=lambda item: (item[1], item[0].lower()))
+    return {"branches": [name for name, _ in parsed], "current": current}
+
+
+def get_git_diff_base(workspace_root: Path, rel_path: str, source: str = "index", ref: str = "") -> Dict[str, Any]:
+    """Resolve diff base content for a document from Git index, HEAD, or a branch.
+
+    `source="head"` skips the index so a staged file can still be compared
+    with its committed baseline. `source="branch"` compares against `ref`
+    (a local or remote branch name) and never falls back to HEAD.
+    """
     check_head_path = get_git_rename_source(workspace_root, rel_path) or rel_path
     has_committed_version = _check_has_committed_version(workspace_root, check_head_path)
 
-    for spec in [f":0:{rel_path}", f":{rel_path}", f":./{rel_path}"]:
+    if source == "branch":
+        branch_ref = _validate_branch_ref(ref)
+        for candidate in dict.fromkeys([rel_path, check_head_path]):
+            for spec in [f"{branch_ref}:./{candidate}", f"{branch_ref}:{candidate}"]:
+                try:
+                    res = _run_git(
+                        ["git", "show", spec],
+                        cwd=str(workspace_root),
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=5,
+                    )
+                    if res.returncode == 0:
+                        return {
+                            "is_git": True,
+                            "base_content": res.stdout,
+                            "has_base": True,
+                            "is_new": False,
+                            "tracked": True,
+                            "has_committed_version": has_committed_version,
+                        }
+                except (subprocess.SubprocessError, OSError):
+                    pass
+        return {
+            "is_git": True,
+            "base_content": None,
+            "has_base": False,
+            "is_new": True,
+            "tracked": False,
+            "has_committed_version": has_committed_version,
+        }
+
+    index_specs = [] if source == "head" else [f":0:{rel_path}", f":{rel_path}", f":./{rel_path}"]
+
+    for spec in index_specs:
         try:
-            res = subprocess.run(
+            res = _run_git(
                 ["git", "show", spec],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -664,7 +904,7 @@ def get_git_diff_base(workspace_root: Path, rel_path: str) -> Dict[str, Any]:
 
     for spec in [f"HEAD:./{rel_path}", f"HEAD:{rel_path}"]:
         try:
-            res = subprocess.run(
+            res = _run_git(
                 ["git", "show", spec],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -698,7 +938,7 @@ def get_git_diff_base(workspace_root: Path, rel_path: str) -> Dict[str, Any]:
 def _check_has_committed_version(workspace_root: Path, path: str) -> bool:
     """Check if path exists in git HEAD."""
     try:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "cat-file", "-e", f"HEAD:./{path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -715,7 +955,7 @@ def _check_file_staged_unstaged(
     """Return (has_staged_changes, has_unstaged_changes, is_deleted, is_staged_deleted)."""
     x, y = " ", " "
     try:
-        res_st = subprocess.run(
+        res_st = _run_git(
             ["git", "status", "--porcelain=v1", "-z", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -729,7 +969,7 @@ def _check_file_staged_unstaged(
     has_staged = is_renamed or (x in ("A", "M", "D", "R", "C"))
     if not has_staged and not is_renamed:
         try:
-            res_diff = subprocess.run(
+            res_diff = _run_git(
                 ["git", "diff", "--cached", "--quiet", "--", f"./{rel_path}"],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -742,7 +982,7 @@ def _check_file_staged_unstaged(
     has_unstaged = not full_path.exists() or (y in ("M", "D", "?"))
     if not has_unstaged:
         try:
-            res_wt = subprocess.run(
+            res_wt = _run_git(
                 ["git", "diff", "--quiet", "--", f"./{rel_path}"],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -807,7 +1047,7 @@ def get_git_restore_info(workspace_root: Path, rel_path: str) -> Dict[str, Any]:
 
 def _get_git_blob_content(workspace_root: Path, rel_path: str) -> Optional[str]:
     """Fast-path read index blob (:./path), falling back to HEAD:./path."""
-    res_index = subprocess.run(
+    res_index = _run_git(
         ["git", "show", f":./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -819,7 +1059,7 @@ def _get_git_blob_content(workspace_root: Path, rel_path: str) -> Optional[str]:
     if res_index.returncode == 0:
         return res_index.stdout
 
-    res_head = subprocess.run(
+    res_head = _run_git(
         ["git", "show", f"HEAD:./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -948,7 +1188,7 @@ def _populate_clean_markdown_statuses(workspace_root: Path, statuses: Dict[str, 
 def get_git_workspace_status(workspace_root: Path) -> Dict[str, str]:
     """Inspect git repository status and return dict of path -> status code."""
     git_root = _resolve_git_root(workspace_root)
-    res = subprocess.run(
+    res = _run_git(
         ["git", "status", "--porcelain=v1", "-uall", "-z", "--", "."],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1006,7 +1246,7 @@ def _sync_manifest_for_rename(
             baseline_new = ""
             for spec in (f"HEAD:./{new_manifest_rel}", f":./{new_manifest_rel}"):
                 try:
-                    res_show = subprocess.run(
+                    res_show = _run_git(
                         ["git", "show", spec],
                         cwd=str(workspace_root),
                         capture_output=True,
@@ -1022,7 +1262,7 @@ def _sync_manifest_for_rename(
                     pass
             if manifest_remove_fn(new_manifest_path, new_name, baseline_content=baseline_new):
                 try:
-                    res_rm_add = subprocess.run(
+                    res_rm_add = _run_git(
                         ["git", "add", "--", new_manifest_rel],
                         cwd=str(workspace_root),
                         capture_output=True,
@@ -1048,7 +1288,7 @@ def _sync_manifest_for_rename(
     baseline_manifest = ""
     for spec in (f"HEAD:./{manifest_rel}", f":./{manifest_rel}"):
         try:
-            res_show = subprocess.run(
+            res_show = _run_git(
                 ["git", "show", spec],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -1079,7 +1319,7 @@ def _sync_manifest_for_rename(
 
     if updated:
         try:
-            res_add = subprocess.run(
+            res_add = _run_git(
                 ["git", "add", "--", manifest_rel],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -1120,7 +1360,7 @@ def _sync_manifest_for_file_restore(
     )
     for spec in specs:
         try:
-            res_show = subprocess.run(
+            res_show = _run_git(
                 ["git", "show", spec],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -1137,7 +1377,7 @@ def _sync_manifest_for_file_restore(
 
     if baseline_manifest and manifest_restore_fn(manifest_path, file_name, baseline_manifest) and stage_manifest:
         try:
-            res_add = subprocess.run(
+            res_add = _run_git(
                 ["git", "add", "--", manifest_rel],
                 cwd=str(workspace_root),
                 capture_output=True,
@@ -1162,7 +1402,7 @@ def _restore_git_worktree_only(
 ) -> Dict[str, Any]:
     """Restore staged version to worktree only."""
     was_deleted = not full_path.exists()
-    res = subprocess.run(
+    res = _run_git(
         ["git", "restore", "--", f"./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1172,7 +1412,7 @@ def _restore_git_worktree_only(
         timeout=10,
     )
     if res.returncode != 0:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "checkout", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1201,14 +1441,14 @@ def _restore_git_worktree_only(
 
 def _checkout_orig_head_if_exists(workspace_root: Path, renamed_from: str) -> None:
     """If original path exists in HEAD, check it out."""
-    res_in_head = subprocess.run(
+    res_in_head = _run_git(
         ["git", "cat-file", "-e", f"HEAD:./{renamed_from}"],
         cwd=str(workspace_root),
         capture_output=True,
         timeout=5,
     )
     if res_in_head.returncode == 0:
-        res_checkout = subprocess.run(
+        res_checkout = _run_git(
             ["git", "checkout", "HEAD", "--", f"./{renamed_from}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1246,7 +1486,7 @@ def _remove_staged_new_path(
         if is_case_only
         else ["git", "rm", "-f", "--", f"./{rel_path}"]
     )
-    res_rm = subprocess.run(
+    res_rm = _run_git(
         rm_cmd,
         cwd=str(workspace_root),
         capture_output=True,
@@ -1271,7 +1511,7 @@ def _restore_git_staged_rename(
     manifest_update_fn=None,
 ) -> Dict[str, Any]:
     """Restore a staged rename: keep staged content, return to original filename, remove new name."""
-    res_restore = subprocess.run(
+    res_restore = _run_git(
         ["git", "restore", "--", f"./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1281,7 +1521,7 @@ def _restore_git_staged_rename(
         timeout=10,
     )
     if res_restore.returncode != 0:
-        res_checkout = subprocess.run(
+        res_checkout = _run_git(
             ["git", "checkout", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1331,18 +1571,31 @@ def _restore_git_staged_rename(
 
 def _unstage_git_path(workspace_root: Path, rel_path: str) -> None:
     """Unstage a file from git index."""
-    res_in_head = subprocess.run(
+    res_in_head = _run_git(
         ["git", "cat-file", "-e", f"HEAD:./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
         timeout=5,
     )
+    if res_in_head.returncode != 0:
+        # Not in HEAD: only unstaging makes sense if the path is in the index
+        # (a staged new file). A fully untracked path has nothing staged, and
+        # `git rm --cached` would fail — treat unstage as an idempotent no-op.
+        res_index = _run_git(
+            ["git", "ls-files", "--stage", "--", f"./{rel_path}"],
+            cwd=str(workspace_root),
+            capture_output=True,
+            timeout=5,
+        )
+        if res_index.returncode != 0 or not res_index.stdout.strip():
+            return
+
     cmd_unstage = (
         ["git", "restore", "--staged", "--", f"./{rel_path}"]
         if res_in_head.returncode == 0
         else ["git", "rm", "--cached", "-f", "--", f"./{rel_path}"]
     )
-    res_unstage = subprocess.run(
+    res_unstage = _run_git(
         cmd_unstage,
         cwd=str(workspace_root),
         capture_output=True,
@@ -1352,7 +1605,7 @@ def _unstage_git_path(workspace_root: Path, rel_path: str) -> None:
         timeout=10,
     )
     if res_unstage.returncode != 0 and res_in_head.returncode == 0:
-        res_unstage = subprocess.run(
+        res_unstage = _run_git(
             ["git", "reset", "HEAD", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1373,7 +1626,7 @@ def _restore_git_staged_standard(
 ) -> Dict[str, Any]:
     """Restore staged version and unstage it for standard (non-rename) files."""
     was_deleted = not full_path.exists()
-    res = subprocess.run(
+    res = _run_git(
         ["git", "restore", "--", f"./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1383,7 +1636,7 @@ def _restore_git_staged_standard(
         timeout=10,
     )
     if res.returncode != 0:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "checkout", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1393,7 +1646,7 @@ def _restore_git_staged_standard(
             timeout=10,
         )
     if res.returncode != 0:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "checkout", "HEAD", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,
@@ -1411,7 +1664,7 @@ def _restore_git_staged_standard(
 
     restored_content = full_path.read_text(encoding="utf-8") if full_path.exists() else ""
     base_content = None
-    res_show = subprocess.run(
+    res_show = _run_git(
         ["git", "show", f"HEAD:./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1444,7 +1697,7 @@ def _restore_git_committed_rename(
 ) -> Dict[str, Any]:
     """Restore committed version of a renamed file (checkout HEAD of original name, delete renamed file)."""
     orig_full_path = workspace_root / Path(renamed_from)
-    res = subprocess.run(
+    res = _run_git(
         ["git", "checkout", "HEAD", "--", f"./{renamed_from}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1480,7 +1733,7 @@ def _restore_git_committed_standard(
 ) -> Dict[str, Any]:
     """Restore standard file to committed HEAD version."""
     was_deleted = not full_path.exists()
-    res = subprocess.run(
+    res = _run_git(
         ["git", "checkout", "HEAD", "--", f"./{rel_path}"],
         cwd=str(workspace_root),
         capture_output=True,
@@ -1490,7 +1743,7 @@ def _restore_git_committed_standard(
         timeout=10,
     )
     if res.returncode != 0:
-        res = subprocess.run(
+        res = _run_git(
             ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", f"./{rel_path}"],
             cwd=str(workspace_root),
             capture_output=True,

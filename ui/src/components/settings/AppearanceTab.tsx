@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import type { AppSettings } from '../../stores/settingsStore'
+import { resolveParagraphSpacing, type AppSettings } from '../../stores/settingsStore'
 import { useEditorStore } from '../../stores/editorStore'
 import { Dropdown } from '../Dropdown'
 import { FilterSection, SectionCard, SectionLabel, Row } from './shared'
@@ -8,6 +8,8 @@ type ThemeFamily = NonNullable<AppSettings['theme_family']>
 type ThemeMode = NonNullable<AppSettings['theme']>
 
 type TextStyle = NonNullable<AppSettings['text_style']>
+
+type ParagraphSpacing = NonNullable<AppSettings['paragraph_spacing']>
 
 type EditorStats = NonNullable<AppSettings['editor_stats']>
 
@@ -42,6 +44,12 @@ const themeFamilies: { id: ThemeFamily; name: string; description: string; swatc
     description: 'Soft blush surfaces with a mature plum accent.',
     swatches: ['#FFF9FA', '#F7ECEF', '#6E3B4D', '#8F4E68']
   }
+]
+
+const paragraphSpacings: { id: ParagraphSpacing; label: string }[] = [
+  { id: 'compact', label: 'Compact' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'relaxed', label: 'Relaxed' }
 ]
 
 const themeModes: { id: ThemeMode; label: string }[] = [
@@ -87,6 +95,7 @@ export function AppearanceSettings({ settings, updateSettings, query }: { settin
   const selectedFamily = settings.theme_family || 'sand'
   const selectedMode = settings.theme || 'light'
   const selectedTextStyle = settings.text_style || 'system'
+  const selectedParaSpacing = resolveParagraphSpacing(settings.paragraph_spacing)
   const selectedStats = settings.editor_stats || 'both'
   const isGitWorkspace = useEditorStore((state) => state.isGitWorkspace)
 
@@ -204,10 +213,32 @@ export function AppearanceSettings({ settings, updateSettings, query }: { settin
         </section>
       </FilterSection>
 
-      <FilterSection query={query} keywords="stats word character count editor">
+      <FilterSection query={query} keywords="stats word character count editor paragraph spacing gap">
         <section>
           <SectionLabel description="Display word and/or character counts in the editor.">Editor</SectionLabel>
           <SectionCard>
+            <Row
+              label="Paragraph spacing"
+              description="Space between paragraphs on the writing surface."
+              control={
+                <div className="flex w-[190px] rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg)]/60 p-0.5 gap-0.5" role="group" aria-label="Paragraph spacing">
+                  {paragraphSpacings.map(({ id, label }) => {
+                    const active = selectedParaSpacing === id
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => updateSettings({ paragraph_spacing: id })}
+                        className={`flex-1 px-2 py-1.5 rounded-[6px] text-[12px] transition-colors cursor-pointer ${active ? 'bg-[var(--bg-elevated)] text-[var(--text-heading)] font-medium shadow-[0_1px_2px_rgba(0,0,0,0.08)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-heading)]'}`}
+                      >
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
+              }
+            />
             <Row
               label="Editor statistics"
               control={
@@ -230,7 +261,7 @@ export function AppearanceSettings({ settings, updateSettings, query }: { settin
 
       <FilterSection query={query} keywords="file management labels action buttons stage snapshot restore">
         <section>
-          <SectionLabel description={isGitWorkspace ? 'Display text labels on the Stage and Restore document toolbar buttons.' : 'Display text labels on the Snapshot and Restore document toolbar buttons.'}>File Management Buttons</SectionLabel>
+          <SectionLabel description={isGitWorkspace ? 'Display text labels on the Stage and Restore file actions in the sidebar.' : 'Display text labels on the Snapshot and Restore file actions in the sidebar.'}>File Management Buttons</SectionLabel>
           <SectionCard>
             <label className="flex items-center gap-2.5 cursor-pointer select-none">
               <input

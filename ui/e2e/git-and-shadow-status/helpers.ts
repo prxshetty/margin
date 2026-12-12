@@ -177,7 +177,7 @@ export async function selectFileInSidebar(page: Page, fileName: string) {
   const row = page.locator('.group').filter({ hasText: fileName }).first()
   await expect(row).toBeVisible({ timeout: 10000 })
   await row.click()
-  await expect(page.locator('.editor-bottom-bar')).toBeVisible({ timeout: 10000 })
+  await expect(page.locator('.ProseMirror')).toBeVisible({ timeout: 10000 })
   await pace(page, 500)
 }
 
@@ -202,23 +202,35 @@ export async function saveActiveDocument(page: Page) {
 }
 
 /**
- * Clicks the Stage or Snapshot button in the bottom toolbar.
+ * Clicks the Stage or Snapshot button in the sidebar's Current file footer.
  */
 export async function clickStageOrSnapshot(page: Page) {
-  const btn = page.locator('.editor-bottom-bar button').first()
+  const btn = page.locator('[data-testid="stage-action"]')
   await expect(btn).toBeEnabled({ timeout: 10000 })
   await btn.click()
   await pace(page, 1000)
 }
 
 /**
- * Clicks the Restore button in the bottom toolbar and confirms the modal.
+ * Renames a file or folder row through the inline editor (double-click the name).
+ */
+export async function renameInline(page: Page, row: ReturnType<Page['locator']>, newName: string) {
+  await row.locator('span.truncate').first().dblclick()
+  const input = page.locator('[data-testid="inline-rename-input"]')
+  await expect(input).toBeVisible({ timeout: 5000 })
+  await input.fill(newName)
+  await input.press('Enter')
+  await pace(page, 1000)
+}
+
+/**
+ * Clicks the Restore button in the sidebar's Current file footer and confirms the modal.
  */
 export async function restoreActiveDocument(
   page: Page,
   mode?: 'worktree_only' | 'staged_and_unstage' | 'committed'
 ) {
-  const restoreBtn = page.locator('button[title*="Restore"]').first()
+  const restoreBtn = page.locator('[data-testid="restore-action"]')
   await expect(restoreBtn).toBeEnabled({ timeout: 10000 })
   await restoreBtn.click()
   await pace(page, 500)

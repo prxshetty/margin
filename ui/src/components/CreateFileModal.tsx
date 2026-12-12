@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { FilePlus, FolderPlus, Loader2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Loader2 } from 'lucide-react'
 
 interface CreateFileModalProps {
   isOpen: boolean
@@ -81,27 +82,23 @@ export const CreateFileModal: React.FC<CreateFileModalProps> = ({
     onConfirm(trimmed)
   }
 
-  const Icon = isFolder ? FolderPlus : FilePlus
-
-  return (
+  // Portaled: rendered inside the sidebar's transformed slide wrapper,
+  // `fixed` would otherwise be trapped to the sidebar box instead of the
+  // viewport, breaking the centered overlay.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px] animate-fade-in">
-      <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-md w-full p-5 space-y-4 text-[var(--text)]">
-        <div className="flex items-start gap-3">
-          <div className="p-2 rounded-full bg-[var(--accent-brown)]/10 text-[var(--accent-brown)] shrink-0">
-            <Icon className="w-5 h-5" />
-          </div>
-          <div className="space-y-1 flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-[var(--text-heading)]">
-              {isFolder ? 'New Folder' : 'New File'}
-            </h3>
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              {isFolder
-                ? 'Enter a folder name. A default manifest file will be created inside it.'
-                : folder
-                ? `New file will be saved to ${folder}/.`
-                : 'New file will be saved to the workspace root.'}
-            </p>
-          </div>
+      <div className="bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-lg shadow-xl max-w-sm w-full p-4 space-y-3 text-[var(--text)]">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold text-[var(--text-heading)]">
+            {isFolder ? 'New folder' : 'New file'}
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            {isFolder
+              ? 'A default manifest file will be created inside it.'
+              : folder
+              ? `Saved to ${folder}/.`
+              : 'Saved to the workspace root.'}
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -126,7 +123,7 @@ export const CreateFileModal: React.FC<CreateFileModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
@@ -146,15 +143,13 @@ export const CreateFileModal: React.FC<CreateFileModalProps> = ({
                   <span>Creating...</span>
                 </>
               ) : (
-                <>
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{isFolder ? 'Create Folder' : 'Create File'}</span>
-                </>
+                <span>Create</span>
               )}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

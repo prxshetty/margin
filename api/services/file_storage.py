@@ -5,6 +5,7 @@ import re
 import shutil
 import logging
 import tempfile
+import threading
 import time
 import subprocess
 import warnings
@@ -221,6 +222,25 @@ def _posix_rel(path: Path, base: Path) -> str:
         ]:
             return "/".join(p_parts[len(b_parts):])
         raise
+
+
+def _validate_leaf_name(name: str, kind: str = "file") -> None:
+    """Reject leaf (file/folder) names that are unsafe or misparse in git.
+
+    Leading ``:`` would make ``:<path>`` rev specs ambiguous, leading ``.``
+    is a hidden/dotfile, and separators/newlines break path handling.
+    """
+    if (
+        not name
+        or "/" in name
+        or "\\" in name
+        or name.startswith(".")
+        or name.startswith(":")
+        or ".." in name
+        or "\n" in name
+        or "\r" in name
+    ):
+        raise ValueError(f"Invalid {kind} name")
 
 
 def _parse_log_time(value: Any) -> Optional[datetime]:
@@ -598,6 +618,9 @@ class FileStorageService:
         self.settings_path = _CONFIG_DIR / "settings.json"
         self.workspace_dir = resolve_default_workspace_dir(self.base_dir)
         self.outputs_dir = self.workspace_dir / "outputs"
+        # Search cache: (workspace, path) -> (mtime_ns, size, content, lowered)
+        self._search_cache = {}
+        self._search_cache_lock = threading.Lock()
         self.load_settings()
 
     def load_settings(self):
@@ -644,6 +667,7 @@ class FileStorageService:
             "theme": "light",
             "theme_family": "sand",
             "text_style": "system",
+            "paragraph_spacing": "normal",
             "editor_stats": "both",
             "planner_include_outline": False,
             "history_turns": 5,
@@ -866,6 +890,136 @@ class FileStorageService:
         files.sort(key=lambda f: f["path"])
         return files
 
+    def search_workspace(self, query: str) -> Dict[str, Any]:
+        """Case-insensitive substring search over folder names, file paths, and file content.
+
+        Returns folder matches plus file matches (name, content, or both), each
+        content match carrying the first matching line as a snippet.
+        """
+        q = (query or "").strip().lower()
+        if not q:
+            return {"query": "", "folders": [], "files": []}
+
+        files = self.list_input_files()
+
+        folder_paths: set = set()
+        for f in files:
+            parts = Path(f["path"]).parts[:-1]
+            for i in range(len(parts)):
+                folder_paths.add("/".join(parts[: i + 1]))
+        if self.workspace_dir.exists():
+            for root, dirs, _names in os.walk(self.workspace_dir):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d != "outputs"]
+                for d in dirs:
+                    folder_paths.add(_posix_rel(Path(root) / d, self.workspace_dir))
+
+        folders = [
+            {"name": Path(p).name, "path": p}
+            for p in sorted(folder_paths)
+            if q in Path(p).name.lower() or q in p.lower()
+        ]
+
+        results = []
+        workspace_key = str(self.workspace_dir.resolve())
+        # Prune cache entries for files no longer listed (deletes/renames).
+        listed = {(workspace_key, f["path"]) for f in files}
+        with self._search_cache_lock:
+            for key in [k for k in list(self._search_cache) if k[0] == workspace_key and k not in listed]:
+                del self._search_cache[key]
+        max_cache_bytes = getattr(self, "_search_cache_max_bytes", 32_000_000)
+
+        def _content_for(f):
+            """(content, lowered) for a listed file, via the mtime cache.
+
+            Oversize files (>1 MB) skip the content scan (name/path matches
+            only); missing files fall back to the git/shadow baseline,
+            uncached.
+            """
+            try:
+                st = self._safe_resolve(f["path"]).stat()
+            except Exception:
+                st = None
+            if st is not None and st.st_size <= 1_000_000:
+                cache_key = (workspace_key, f["path"])
+                with self._search_cache_lock:
+                    cached = self._search_cache.pop(cache_key, None)
+                    if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                        self._search_cache[cache_key] = cached  # mark recent
+                        return cached[2], cached[3]
+                try:
+                    content = self.read_input_file(f["path"])
+                except Exception:
+                    content = ""
+                lowered = content.lower()
+                with self._search_cache_lock:
+                    self._search_cache[cache_key] = (st.st_mtime_ns, st.st_size, content, lowered)
+                    total = sum(len(v[2]) + len(v[3]) for v in self._search_cache.values())
+                    while total > max_cache_bytes and len(self._search_cache) > 1:
+                        oldest_key = next(iter(self._search_cache))
+                        if oldest_key == cache_key:
+                            break
+                        old = self._search_cache.pop(oldest_key)
+                        total -= len(old[2]) + len(old[3])
+                return content, lowered
+            if st is None:
+                try:
+                    content = self.read_input_file(f["path"])
+                except Exception:
+                    content = ""
+                return content, content.lower()
+            return "", ""
+
+        # Two groups preserve the name-first ranking without an early exit
+        # dropping later name matches: name matches are always collected
+        # (reading content only for a snippet), content reads stop once
+        # 50 total results exist.
+        name_results = []
+        content_results = []
+        for f in files:
+            path_match = q in f["path"].lower()
+            if path_match and len(name_results) >= 50:
+                continue
+            if not path_match and len(name_results) + len(content_results) >= 50:
+                continue
+            snippet = None
+            line_no = None
+            match_count = 0
+            content, lowered = _content_for(f)
+            if lowered:
+                for idx, (line, lline) in enumerate(zip(content.splitlines(), lowered.splitlines()), start=1):
+                    count = lline.count(q)
+                    if count:
+                        match_count += count
+                        if snippet is None:
+                            text = line.strip()
+                            pos = text.lower().find(q)
+                            start = max(0, pos - 60)
+                            end = min(len(text), pos + len(q) + 80)
+                            snippet = ("\u2026" if start > 0 else "") + text[start:end] + ("\u2026" if end < len(text) else "")
+                            line_no = idx
+            if path_match:
+                name_results.append({
+                    "name": f["name"],
+                    "path": f["path"],
+                    "match_type": "both" if match_count else "name",
+                    "snippet": snippet,
+                    "line": line_no,
+                    "match_count": match_count,
+                })
+            elif match_count:
+                content_results.append({
+                    "name": f["name"],
+                    "path": f["path"],
+                    "match_type": "content",
+                    "snippet": snippet,
+                    "line": line_no,
+                    "match_count": match_count,
+                })
+
+        name_results.sort(key=lambda r: r["path"].lower())
+        content_results.sort(key=lambda r: r["path"].lower())
+        return {"query": (query or "").strip(), "folders": folders[:30], "files": (name_results + content_results)[:50]}
+
     def _safe_resolve(self, path: str) -> Path:
         """Resolve a posix-style relative path to an absolute Path safely."""
         full_path = (self.workspace_dir / Path(path)).resolve()
@@ -910,7 +1064,7 @@ class FileStorageService:
     def create_input_file(self, folder: str, name: str, content: str = "") -> Dict[str, str]:
         folder = (folder or "").strip("/")
         # Empty folder == workspace root, which is a valid location.
-        if folder.startswith(".") or ".." in folder or folder.split("/")[0].lower() == "outputs":
+        if folder.startswith(".") or ".." in folder or folder.split("/")[0].lower() == "outputs" or any(part.startswith(":") for part in folder.split("/") if part):
             raise ValueError("Invalid folder name")
 
         name = (name or "").strip()
@@ -918,8 +1072,7 @@ class FileStorageService:
             raise ValueError("File name is required")
         if not name.lower().endswith(".md"):
             name = f"{name}.md"
-        if "/" in name or "\\" in name or name.startswith(".") or ".." in name or "\n" in name or "\r" in name:
-            raise ValueError("Invalid file name")
+        _validate_leaf_name(name)
 
         target_dir = (self.workspace_dir / folder).resolve()
         try:
@@ -1023,8 +1176,7 @@ class FileStorageService:
             raise ValueError("New file name is required")
         if not new_name.lower().endswith(".md"):
             new_name = f"{new_name}.md"
-        if "/" in new_name or "\\" in new_name or new_name.startswith(".") or ".." in new_name or "\n" in new_name or "\r" in new_name:
-            raise ValueError("Invalid file name")
+        _validate_leaf_name(new_name)
         if new_name == old_path.name:
             workspace_root = self.workspace_dir.resolve()
             old_rel = _posix_rel(old_path, workspace_root)
@@ -1105,6 +1257,7 @@ class FileStorageService:
             raise ValueError("Invalid folder name")
         if not re.fullmatch(r"[a-z0-9_-]+", new_name):
             raise ValueError("Invalid folder name")
+        _validate_leaf_name(new_name, kind="folder")
         if new_name == old_path.name:
             return {
                 "name": old_path.name,
@@ -1507,7 +1660,13 @@ class FileStorageService:
         """Check if the current workspace directory is inside a git work tree."""
         return git_service.is_git_repo(self.workspace_dir)
 
-    def get_diff_base(self, path: str) -> Dict[str, Any]:
+    def list_branches(self) -> Dict[str, Any]:
+        """Local and remote branch names for diff-baseline selection."""
+        if not self.is_git_repo():
+            return {"branches": [], "current": None}
+        return git_service.list_git_branches(self.workspace_dir.resolve())
+
+    def get_diff_base(self, path: str, source: str = "index", ref: str = "") -> Dict[str, Any]:
         """Resolve the diff base content for a document."""
         full_path = self._safe_resolve(path)
         if full_path.suffix.lower() != ".md":
@@ -1517,7 +1676,7 @@ class FileStorageService:
         is_git = self.is_git_repo()
 
         if is_git:
-            return git_service.get_git_diff_base(workspace_root, rel_path)
+            return git_service.get_git_diff_base(workspace_root, rel_path, source=source, ref=ref)
         else:
             # Non-git workspace: shadow file copy in .margin-shadow/
             shadow_path = workspace_root / ".margin-shadow" / Path(rel_path)
@@ -1634,6 +1793,52 @@ class FileStorageService:
             shadow_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text_lf(shadow_path, content or "")
             return {"success": True, "is_git": False, "base_content": content, "has_committed_version": True}
+
+    def commit_file(self, path: str, message: str) -> Dict[str, Any]:
+        """Commit one document in git (stages its current content first)."""
+        full_path = self._safe_resolve(path)
+        if full_path.suffix.lower() != ".md":
+            raise ValueError("Only markdown files can be committed via this endpoint")
+        if not message.strip():
+            raise ValueError("Commit message is required")
+        workspace_root = self.workspace_dir.resolve()
+        rel_path = _posix_rel(full_path, workspace_root)
+        if not self.is_git_repo():
+            raise ValueError("Commit requires a Git workspace")
+        return git_service.commit_git_file(workspace_root, rel_path, message)
+
+    def commit_workspace(self, message: str) -> Dict[str, Any]:
+        """Commit every change in a git workspace (git add -A, then commit)."""
+        if not message.strip():
+            raise ValueError("Commit message is required")
+        if not self.is_git_repo():
+            raise ValueError("Commit requires a Git workspace")
+        return git_service.commit_git_workspace(self.workspace_dir.resolve(), message)
+
+    def stage_workspace(self) -> Dict[str, Any]:
+        """Stage every change in a git workspace (git add -A)."""
+        if not self.is_git_repo():
+            raise ValueError("Stage all requires a Git workspace")
+        return git_service.stage_git_workspace(self.workspace_dir.resolve())
+
+    def unstage_file(self, path: str) -> Dict[str, Any]:
+        """Unstage a document without changing its working-tree content."""
+        full_path = self._safe_resolve(path)
+        if full_path.suffix.lower() != ".md":
+            raise ValueError("Only markdown files can be unstaged via this endpoint")
+        workspace_root = self.workspace_dir.resolve()
+        rel_path = _posix_rel(full_path, workspace_root)
+
+        if self.is_git_repo():
+            git_service._unstage_git_path(workspace_root, rel_path)
+            return {"success": True, "is_git": True, "path": rel_path}
+
+        # Non-git workspace: drop the shadow baseline. The working document is
+        # left exactly as it was; it simply no longer has a staged snapshot.
+        shadow_path = workspace_root / ".margin-shadow" / Path(rel_path)
+        if shadow_path.exists():
+            shadow_path.unlink()
+        return {"success": True, "is_git": False, "path": rel_path}
 
     def get_restore_info(self, path: str) -> Dict[str, Any]:
         """Get restore capabilities, options validity, and git rename context for a file."""

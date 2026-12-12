@@ -6,7 +6,11 @@ app = FastAPI(title="SLM Writing Engine API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # In production, restrict to frontend URL
+    # Local backend: only the dev/UI origins (any localhost port covers the
+    # Vite dev server and e2e ports) and Tauri webview origins may call the
+    # API — a wildcard here would let any visited website drive destructive
+    # endpoints (restore, delete, commit) while the backend is running.
+    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1)(:\d+)?|tauri://localhost|https://tauri\.localhost)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -52,7 +52,7 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     await pace(page, 200)
 
     // 4. Click restore immediately
-    const restoreBtn = page.locator('.editor-bottom-bar').getByRole('button', { name: /Restore/i })
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await expect(restoreBtn).toBeEnabled()
     await restoreBtn.click()
     await pace(page, 500)
@@ -93,7 +93,7 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     await expect(fileRow.locator('span[title="Staged changes"]')).toBeVisible()
 
     // Both Stage and Restore buttons become disabled
-    const stageBtn = page.locator('.editor-bottom-bar button').first()
+    const stageBtn = page.locator('[data-testid="stage-action"]')
     await expect(stageBtn).toBeDisabled()
     await expect(restoreBtn).toBeDisabled()
 
