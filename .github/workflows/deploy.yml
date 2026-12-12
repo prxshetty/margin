@@ -39,6 +39,7 @@ jobs:
         run: |
           mkdir deploy
           cp index.html deploy/
+          cp share.jpg deploy/
           cp -r assets deploy/
           cp -r docs/.vitepress/dist deploy/docs
           if [ -f stats/history.json ]; then
