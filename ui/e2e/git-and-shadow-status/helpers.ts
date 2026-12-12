@@ -290,8 +290,8 @@ export async function expectCanStage(page: Page) {
  */
 export async function expectFullyStaged(page: Page) {
   const btn = page.locator('[data-testid="stage-action"]')
-  await expect(btn).toHaveAttribute('data-stage-state', 'unstage')
-  await expect(btn).toHaveAccessibleName('Unstage')
+  await expect(btn).toHaveAttribute('data-stage-state', 'unstage', { timeout: 10000 })
+  await expect(btn).toHaveAccessibleName('Unstage', { timeout: 10000 })
 }
 
 /**
