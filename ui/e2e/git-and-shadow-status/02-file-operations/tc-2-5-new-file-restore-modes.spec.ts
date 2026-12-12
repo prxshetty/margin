@@ -5,6 +5,10 @@ import {
   setEditorContent,
   saveActiveDocument,
   clickStageOrSnapshot,
+  createFileInFolder,
+  expectCanStage,
+  expectFullyStaged,
+  statusBadge,
   pace,
 } from '../helpers'
 
@@ -20,18 +24,7 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     const newFileName = `new-restore-test-${uniqueId}.md`
 
     // 1. Create a new file in chapters/
-    const chaptersHeader = page.locator('.group').filter({ hasText: 'chapters/' }).first()
-    await expect(chaptersHeader).toBeVisible({ timeout: 10000 })
-    await chaptersHeader.hover()
-    const addFileBtn = chaptersHeader.locator('button[title*="New file"]').first()
-    await expect(addFileBtn).toBeVisible({ timeout: 5000 })
-    await addFileBtn.click()
-
-    const filenameInput = page.locator('input[placeholder*="chapter-2.md"]').first()
-    await expect(filenameInput).toBeVisible({ timeout: 5000 })
-    await filenameInput.fill(newFileName)
-    await page.getByRole('button', { name: /create file/i }).click()
-    await pace(page, 1000)
+    await createFileInFolder(page, 'chapters', newFileName)
 
     const fileRow = page.locator('.group').filter({ hasText: newFileName }).first()
     await expect(fileRow).toBeVisible({ timeout: 10000 })
@@ -44,7 +37,7 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     await pace(page, 500)
 
     // Verify row has S badge
-    await expect(fileRow.locator('span[title="Staged changes"]')).toBeVisible()
+    await expect(statusBadge(fileRow, 'Staged changes')).toBeVisible()
 
     // 3. Add modifications on top of staged version WITHOUT saving to disk first
     const modifiedText = `${stagedText}\nWorking copy edit without save.`
@@ -90,11 +83,10 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     await expect(page.locator('.ProseMirror')).not.toContainText('Working copy edit without save')
 
     // File remains staged (S badge is still visible)
-    await expect(fileRow.locator('span[title="Staged changes"]')).toBeVisible()
+    await expect(statusBadge(fileRow, 'Staged changes')).toBeVisible()
 
-    // Both Stage and Restore buttons become disabled
-    const stageBtn = page.locator('[data-testid="stage-action"]')
-    await expect(stageBtn).toBeDisabled()
+    // Nothing is left to stage or restore
+    await expectFullyStaged(page)
     await expect(restoreBtn).toBeDisabled()
 
     // 6. Test Option 2: staged_and_unstage
@@ -124,11 +116,11 @@ test.describe('Group 2: File Operations - TC-2.5 New File Restore Modes', () => 
     await pace(page, 1500)
 
     // File is unstaged: S badge is gone!
-    await expect(fileRow.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(fileRow.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(fileRow, 'Staged changes')).toHaveCount(0)
+    await expect(statusBadge(fileRow, 'Staged and unstaged changes')).toHaveCount(0)
 
     // Editor still contains the restored content and can be re-staged
     await expect(page.locator('.ProseMirror')).toContainText(stagedText)
-    await expect(stageBtn).toBeEnabled()
+    await expectCanStage(page)
   })
 })

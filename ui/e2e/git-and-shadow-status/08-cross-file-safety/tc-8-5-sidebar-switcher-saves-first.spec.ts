@@ -1,6 +1,6 @@
 import { tmpdir } from 'os'
 import { E2E_API_BASE } from '../../isolated-env'
-import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, pace, safeRemoveDirSync } from '../helpers'
+import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, workspaceSwitcher, pace, safeRemoveDirSync } from '../helpers'
 import { getLinkedWorkspace } from './crossFileHelpers'
 
 // Regression: the sidebar's workspace switcher sent the switch without waiting for the
@@ -45,7 +45,7 @@ test.describe('Group 8: Cross-file safety - TC-8.5 Sidebar workspace switcher', 
       await selectFileInSidebar(page, 'chapter-1.md')
       await typeInEditor(page, ' unsaved words')
 
-      await page.locator('button[title="Switch workspace"]').first().click()
+      await workspaceSwitcher(page, testWorkspace.path).click()
       await page.getByRole('button', { name: 'Other workspace', exact: true }).first().click()
       await pace(page, 800)
 

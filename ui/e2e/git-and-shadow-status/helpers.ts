@@ -1,6 +1,6 @@
-import { test as base, expect, Page } from '@playwright/test'
+import { test as base, expect, Locator, Page } from '@playwright/test'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { rmSync, statSync, readdirSync, chmodSync, existsSync } from 'fs'
 import { E2E_API_BASE, E2E_UI_BASE } from '../isolated-env'
 
@@ -181,6 +181,80 @@ export async function selectFileInSidebar(page: Page, fileName: string) {
   await pace(page, 500)
 }
 
+/** Accessible names of the sidebar's file status badges (getStatusIndicator in FileSidebar.tsx). */
+export type StatusLabel =
+  | 'Deletion detected'
+  | 'Unstaged changes'
+  | 'Staged changes'
+  | 'Staged and unstaged changes'
+  | 'Rename detected'
+
+/**
+ * A file row's status badge by its exact label; without a label, any status badge.
+ * Matches the role attribute because getByRole('img') also finds the row's SVG icons.
+ */
+export function statusBadge(row: Locator, label?: StatusLabel) {
+  return row.locator(label ? `[role="img"][aria-label="${label}"]` : '[role="img"]')
+}
+
+/**
+ * A folder row in the sidebar by its workspace-relative path.
+ */
+export function folderRow(page: Page, folderPath: string) {
+  return page.locator(`[data-folderpath="${folderPath}"]`)
+}
+
+/**
+ * The sidebar's workspace switcher button, which is labelled with the active workspace's name.
+ * Scoped to the app root: the open menu (rendered in document.body) lists the same name.
+ */
+export function workspaceSwitcher(page: Page, workspacePath: string) {
+  return page.locator('#root').getByRole('button', { name: basename(workspacePath), exact: true })
+}
+
+/**
+ * Opens a file or folder row's actions menu and picks an item.
+ */
+export async function chooseRowAction(page: Page, row: Locator, action: string) {
+  await expect(row).toBeVisible({ timeout: 10000 })
+  await row.hover()
+  await row.getByRole('button', { name: /^Actions for / }).click()
+  await page.getByRole('button', { name: action, exact: true }).click()
+}
+
+/**
+ * Fills in the New file / New folder dialog and submits it.
+ */
+export async function submitCreateDialog(page: Page, kind: 'file' | 'folder', name: string) {
+  const modal = page.locator('div.fixed').filter({ has: page.getByRole('heading', { name: `New ${kind}`, exact: true }) })
+  await expect(modal).toBeVisible({ timeout: 5000 })
+  await modal.getByRole('textbox').fill(name)
+  await modal.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(modal).toHaveCount(0, { timeout: 10000 })
+  await pace(page, 1000)
+}
+
+/**
+ * Creates a file through a folder row's actions menu.
+ */
+export async function createFileInFolder(page: Page, folderPath: string, fileName: string) {
+  await chooseRowAction(page, folderRow(page, folderPath), 'New file')
+  await submitCreateDialog(page, 'file', fileName)
+}
+
+/**
+ * Deletes a file through its row's actions menu and confirms the dialog.
+ */
+export async function deleteFile(page: Page, row: Locator, fileName: string) {
+  await chooseRowAction(page, row, 'Delete')
+  const modal = page.locator('div.fixed').filter({ hasText: `Delete ${fileName}?` })
+  await expect(modal).toBeVisible({ timeout: 5000 })
+  await modal.getByRole('button', { name: 'Delete', exact: true }).click()
+  // The dialog stays open when the delete request fails.
+  await expect(modal).toHaveCount(0, { timeout: 10000 })
+  await pace(page, 1000)
+}
+
 /**
  * Types text into the ProseMirror TipTap editor canvas.
  */
@@ -202,12 +276,30 @@ export async function saveActiveDocument(page: Page) {
 }
 
 /**
+ * Asserts the footer offers Stage/Snapshot for the open file. The same button turns into
+ * an enabled Unstage once everything is staged, so being enabled is not enough.
+ */
+export async function expectCanStage(page: Page) {
+  const btn = page.locator('[data-testid="stage-action"]')
+  await expect(btn).toHaveAttribute('data-stage-state', 'stage', { timeout: 10000 })
+  await expect(btn).toBeEnabled({ timeout: 10000 })
+}
+
+/**
+ * Asserts a staged file has nothing further to stage: the footer offers Unstage instead of Stage.
+ */
+export async function expectFullyStaged(page: Page) {
+  const btn = page.locator('[data-testid="stage-action"]')
+  await expect(btn).toHaveAttribute('data-stage-state', 'unstage')
+  await expect(btn).toHaveAccessibleName('Unstage')
+}
+
+/**
  * Clicks the Stage or Snapshot button in the sidebar's Current file footer.
  */
 export async function clickStageOrSnapshot(page: Page) {
-  const btn = page.locator('[data-testid="stage-action"]')
-  await expect(btn).toBeEnabled({ timeout: 10000 })
-  await btn.click()
+  await expectCanStage(page)
+  await page.locator('[data-testid="stage-action"]').click()
   await pace(page, 1000)
 }
 
