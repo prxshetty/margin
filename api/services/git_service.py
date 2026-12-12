@@ -12,18 +12,23 @@ import re
 
 
 def _run_git(*args, **kwargs):
-    """Run a git subprocess with literal pathspecs.
+    """Run a git subprocess with literal pathspecs and no optional locks.
 
     Sets GIT_LITERAL_PATHSPECS=1 so pathspec arguments like ``./ch*.md``
     are treated as literal filenames, never globs — without it, operations
     on a file named ``ch*.md`` or ``Draft [v2].md`` can silently hit
-    sibling files (restore/stage/remove included). Resolves the subprocess
-    module through the same file_storage seam the init code has always
-    used, so tests monkeypatching ``subprocess.run`` keep working.
+    sibling files (restore/stage/remove included).
+
+    Sets GIT_OPTIONAL_LOCKS=0 so background ``git status`` reads do not take
+    ``.git/index.lock`` to refresh the index, which could make a concurrent
+    delete, rename or stage fail. Locks that writes need are unaffected.
+
+    Resolves the subprocess module through the same file_storage seam the
+    init code has always used, so tests monkeypatching ``subprocess.run`` keep working.
     """
     file_storage = sys.modules.get("api.services.file_storage")
     subp = getattr(file_storage, "subprocess", subprocess) if file_storage else subprocess
-    kwargs["env"] = {**os.environ, "GIT_LITERAL_PATHSPECS": "1"}
+    kwargs["env"] = {**os.environ, "GIT_LITERAL_PATHSPECS": "1", "GIT_OPTIONAL_LOCKS": "0"}
     return subp.run(*args, **kwargs)
 
 
@@ -982,8 +987,9 @@ def _check_file_staged_unstaged(
     has_unstaged = not full_path.exists() or (y in ("M", "D", "?"))
     if not has_unstaged:
         try:
+            # diff ignores GIT_OPTIONAL_LOCKS; this setting keeps it from locking the index.
             res_wt = _run_git(
-                ["git", "diff", "--quiet", "--", f"./{rel_path}"],
+                ["git", "-c", "diff.autoRefreshIndex=false", "diff", "--quiet", "--", f"./{rel_path}"],
                 cwd=str(workspace_root),
                 capture_output=True,
                 timeout=5,
