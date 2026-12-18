@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, restoreActiveDocument, pace } from '../helpers'
+import { test, expect, gotoApp, restoreActiveDocument, deleteFile, expectFullyStaged, statusBadge, pace } from '../helpers'
 
 test.describe('Group 3: Tombstone & Restore - TC-3.1 Read-Only Deleted File Preview', () => {
   test('displays warning banner and read-only mode for deleted file tombstones', async ({ page }) => {
@@ -7,11 +7,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.1 Read-Only Deleted File Prev
 
     // Delete protagonist.md
     const targetRow = page.locator('.group').filter({ hasText: 'protagonist.md' }).first()
-    await targetRow.hover()
-    const trashBtn = targetRow.locator('button[title*="Delete"]').first()
-    await trashBtn.click()
-    await page.getByRole('button', { name: /Delete File/i }).click()
-    await pace(page, 1000)
+    await deleteFile(page, targetRow, 'protagonist.md')
 
     // Click the tombstone file row
     await targetRow.click()
@@ -21,12 +17,18 @@ test.describe('Group 3: Tombstone & Restore - TC-3.1 Read-Only Deleted File Prev
     const banner = page.locator('div').filter({ hasText: /This file was deleted/i }).first()
     await expect(banner).toBeVisible()
 
-    // Verify Stage/Snapshot button is disabled
-    const stageBtn = page.locator('button[title*="Cannot stage"], button[title*="Cannot snapshot"]').first()
+    // Git stages the deletion, so the footer offers Unstage. Once unstaged, the file is
+    // still a tombstone and Stage is disabled.
+    await expectFullyStaged(page)
+    const stageBtn = page.locator('[data-testid="stage-action"]')
+    await stageBtn.click()
+    await expect(stageBtn).toHaveAttribute('data-stage-state', 'stage')
     await expect(stageBtn).toBeDisabled()
+    await expect(statusBadge(targetRow, 'Deletion detected')).toBeVisible()
+    await expect(banner).toBeVisible()
 
     // Verify Restore button is enabled
-    const restoreBtn = page.locator('button[title*="Restore deleted file"]').first()
+    const restoreBtn = page.locator('[data-testid="restore-action"]')
     await expect(restoreBtn).toBeEnabled()
 
     // Cleanup: Restore file

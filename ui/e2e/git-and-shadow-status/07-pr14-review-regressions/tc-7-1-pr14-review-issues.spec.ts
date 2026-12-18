@@ -6,6 +6,7 @@ import {
   typeInEditor,
   saveActiveDocument,
   clickStageOrSnapshot,
+  createFileInFolder,
   pace,
   safeRemoveDirSync,
 } from '../helpers'
@@ -52,17 +53,7 @@ test.describe('Group 7: PR #14 Review Regressions', () => {
     await pace(page, 800)
 
     // 1. Create a new uncommitted (untracked) file chapters/notes.md via sidebar '+'
-    const chaptersHeader = page.locator('.group').filter({ hasText: /^chapters/i }).first()
-    await chaptersHeader.hover()
-    const addFileBtn = chaptersHeader.locator('button[title*="New file"]').first()
-    await expect(addFileBtn).toBeVisible()
-    await addFileBtn.click()
-
-    const filenameInput = page.locator('input[placeholder*="chapter-2.md"]').first()
-    await expect(filenameInput).toBeVisible()
-    await filenameInput.fill('notes.md')
-    await page.getByRole('button', { name: /create file/i }).click()
-    await pace(page, 800)
+    await createFileInFolder(page, 'chapters', 'notes.md')
 
     const notesRow = page.locator('.group').filter({ hasText: 'notes.md' }).first()
     await expect(notesRow).toBeVisible()

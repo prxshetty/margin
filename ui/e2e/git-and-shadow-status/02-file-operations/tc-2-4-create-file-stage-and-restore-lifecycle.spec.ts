@@ -6,6 +6,9 @@ import {
   clearEditor,
   saveActiveDocument,
   clickStageOrSnapshot,
+  createFileInFolder,
+  expectCanStage,
+  expectFullyStaged,
   pace,
 } from '../helpers'
 
@@ -18,18 +21,7 @@ test.describe('Group 2: File Operations - TC-2.4 New File Stage/Snapshot and Res
     const newFileName = `new-git-file-${uniqueId}.md`
 
     // 1. Create a new file in chapters/
-    const chaptersHeader = page.locator('.group').filter({ hasText: 'chapters/' }).first()
-    await expect(chaptersHeader).toBeVisible({ timeout: 10000 })
-    await chaptersHeader.hover()
-    const addFileBtn = chaptersHeader.locator('button[title*="New file"]').first()
-    await expect(addFileBtn).toBeVisible({ timeout: 5000 })
-    await addFileBtn.click()
-
-    const filenameInput = page.locator('input[placeholder*="chapter-2.md"]').first()
-    await expect(filenameInput).toBeVisible({ timeout: 5000 })
-    await filenameInput.fill(newFileName)
-    await page.getByRole('button', { name: /create file/i }).click()
-    await pace(page, 1000)
+    await createFileInFolder(page, 'chapters', newFileName)
 
     // Verify file is opened and the sidebar Current file footer is present
     await expect(page.locator('[data-testid="stage-action"]')).toBeVisible({ timeout: 10000 })
@@ -65,22 +57,22 @@ test.describe('Group 2: File Operations - TC-2.4 New File Stage/Snapshot and Res
     await clickStageOrSnapshot(page)
     await pace(page, 500)
 
-    // After staging, with no working diffs from the staged version, both buttons are disabled
-    await expect(stageBtn).toBeDisabled()
+    // After staging, with no working diffs from the staged version, Stage gives way to Unstage and Restore is disabled
+    await expectFullyStaged(page)
     await expect(restoreBtn).toBeDisabled()
 
     // Step 5: Add additional content on top of staged version -> both Stage and Restore become enabled
     await setEditorContent(page, `${stagedBaselineText}\nAdditional text appended.`)
     await saveActiveDocument(page)
     await pace(page, 500)
-    await expect(stageBtn).toBeEnabled()
+    await expectCanStage(page)
     await expect(restoreBtn).toBeEnabled()
 
-    // Step 6: Delete the additional content so it matches staged version again -> both Stage and Restore disable
+    // Step 6: Delete the additional content so it matches staged version again -> back to Unstage, Restore disables
     await setEditorContent(page, stagedBaselineText)
     await saveActiveDocument(page)
     await pace(page, 500)
-    await expect(stageBtn).toBeDisabled()
+    await expectFullyStaged(page)
     await expect(restoreBtn).toBeDisabled()
   })
 
@@ -92,18 +84,7 @@ test.describe('Group 2: File Operations - TC-2.4 New File Stage/Snapshot and Res
     const newFileName = `new-shadow-file-${uniqueId}.md`
 
     // 1. Create a new file in chapters/
-    const chaptersHeader = page.locator('.group').filter({ hasText: 'chapters/' }).first()
-    await expect(chaptersHeader).toBeVisible({ timeout: 10000 })
-    await chaptersHeader.hover()
-    const addFileBtn = chaptersHeader.locator('button[title*="New file"]').first()
-    await expect(addFileBtn).toBeVisible({ timeout: 5000 })
-    await addFileBtn.click()
-
-    const filenameInput = page.locator('input[placeholder*="chapter-2.md"]').first()
-    await expect(filenameInput).toBeVisible({ timeout: 5000 })
-    await filenameInput.fill(newFileName)
-    await page.getByRole('button', { name: /create file/i }).click()
-    await pace(page, 1000)
+    await createFileInFolder(page, 'chapters', newFileName)
 
     // Verify file is opened and the sidebar Current file footer is present
     await expect(page.locator('[data-testid="stage-action"]')).toBeVisible({ timeout: 10000 })
