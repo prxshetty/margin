@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, clickStageOrSnapshot, restoreActiveDocument, pace } from '../helpers'
+import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, clickStageOrSnapshot, restoreActiveDocument, statusBadge, pace } from '../helpers'
 
 test.describe('Group 1: File Status Engine - TC-1.1 Git / Shadow Status Lifecycle', () => {
   test('transitions through Clean -> Modified -> Staged/Snapshotted -> Working Diff -> Restored (Clean)', async ({ page }) => {
@@ -28,7 +28,6 @@ test.describe('Group 1: File Status Engine - TC-1.1 Git / Shadow Status Lifecycl
 
     // 7. Verify all dirty badges on chapter-1.md are cleared back to clean
     const fileRow = page.locator('.group').filter({ hasText: 'chapter-1.md' }).first()
-    await expect(fileRow.locator('span:text-is("S")')).toHaveCount(0)
-    await expect(fileRow.locator('span:text-is("M")')).toHaveCount(0)
+    await expect(statusBadge(fileRow)).toHaveCount(0)
   })
 })

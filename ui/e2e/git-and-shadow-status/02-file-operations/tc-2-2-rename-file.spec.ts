@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, restoreActiveDocument, renameInline, pace } from '../helpers'
+import { test, expect, gotoApp, restoreActiveDocument, renameInline, statusBadge, pace } from '../helpers'
 
 test.describe('Group 2: File Operations - TC-2.2 Rename File', () => {
   test('renames tracked file and updates parent manifest', async ({ page }) => {
@@ -12,11 +12,11 @@ test.describe('Group 2: File Operations - TC-2.2 Rename File', () => {
     // Double-click the filename to start inline rename, then save with Enter
     await renameInline(page, targetRow, 'lead-actor.md')
 
-    // Verify renamed file appears with 'R' badge
+    // Verify renamed file appears with the rename badge
     const renamedRow = page.locator('.group').filter({ hasText: 'lead-actor.md' }).first()
     await expect(renamedRow).toBeVisible()
-    const rBadge = renamedRow.locator('span[title="Rename detected"]').first()
-    await expect(rBadge).toBeVisible()
+    const renameBadge = statusBadge(renamedRow, 'Rename detected')
+    await expect(renameBadge).toBeVisible()
 
     // Cleanup: Restore renamed file back to original
     await renamedRow.click()
