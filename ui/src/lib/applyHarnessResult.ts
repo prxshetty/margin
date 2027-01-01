@@ -288,19 +288,37 @@ export function refreshReviewHunks(key: string, baseContent: string, currentCont
   })
 }
 
-/** Push text into the store + live editor without triggering a save echo. */
-export function writeToEditor(text: string): void {
+/**
+ * Push reviewed text into the store + live editor without triggering a save echo.
+ * Manual review text is not on disk yet, so the file must stay dirty or the
+ * skip-if-clean save guard drops it. Harness reviews write the file themselves.
+ */
+export function writeToEditor(text: string, source: ReviewSource): void {
   const s = useEditorStore.getState()
   s.setContent(text)
-  if (s.currentFilePath) s.loadFileContent(s.currentFilePath, text)
+  if (s.currentFilePath) {
+    if (source === 'manual') s.updateFileContent(s.currentFilePath, text)
+    else s.loadFileContent(s.currentFilePath, text)
+  }
   // Avoid echoing this programmatic change through onUpdate (which would
   // schedule a save while a harness review still holds the disk version).
   s.editor?.commands.setContent(text, { emitUpdate: false })
 }
 
 /**
+ * Hunk regions are positions in the current text; after a decision they move.
+ * Re-diff against the fixed base so the next decision (or a retry after a failed
+ * save) targets the right lines. Hunk ids stay stable, so earlier decisions survive.
+ */
+function rebaseReview(review: ReviewState, text: string, decisions: DecisionMap): void {
+  const hunks = diffHunks(review.baseContent, text)
+  useReviewStore.getState().updateReview(review.key, { hunks, decisions: reconcileDecisions(hunks, decisions) })
+}
+
+/**
  * Write a fully decided review through the existing save path, then clear the
  * review and (for harness runs) the pending edit that guarded file switching.
+ * Throws when the save fails: the review stays open and the text stays unsaved.
  */
 export async function commitReview(review: ReviewState): Promise<boolean> {
   const s = useEditorStore.getState()
@@ -319,13 +337,14 @@ export async function commitReview(review: ReviewState): Promise<boolean> {
         )
       : review.decisions
   const rebuilt = rebuildDocument(s.content, review.hunks, decisions)
-  writeToEditor(rebuilt)
+  writeToEditor(rebuilt, review.source)
   if (review.source === 'harness') {
     // Disk still holds the agent's version, so write the reviewed text there.
     await putFileContent(review.filePath, rebuilt)
     s.editor?.commands.clearAiHighlight()
     s.setAiPendingEdit(null)
   } else {
+    rebaseReview(review, rebuilt, decisions)
     // Manual review: the store already has the new text; use SimpleEditor's
     // registered save path (it knows prompts vs workspace files). A legacy
     // non-harness preview belongs to the old text and would be saved instead,
@@ -336,7 +355,7 @@ export async function commitReview(review: ReviewState): Promise<boolean> {
       s.editor?.commands.clearAiHighlight()
     }
     const save = s.saveActiveFile
-    if (save) await save()
+    if (save && !(await save())) throw new Error(`Failed to save ${review.filePath}`)
   }
   useReviewStore.getState().closeReview(review.key)
   useReviewStore.getState().markReviewed(review.key, countReview(review.hunks, review.decisions))
@@ -367,12 +386,8 @@ export async function applyHunkDecision(
     return await commitReview(next)
   }
   const rebuilt = rebuildDocument(useEditorStore.getState().content, review.hunks, decisions)
-  writeToEditor(rebuilt)
-  // Hunk regions are positions in the current text; after a decision they
-  // move. Re-diff against the fixed base so the next decision targets the
-  // right lines. Hunk ids stay stable, so earlier decisions survive.
-  const hunks = diffHunks(review.baseContent, rebuilt)
-  useReviewStore.getState().updateReview(key, { hunks, decisions: reconcileDecisions(hunks, decisions) })
+  writeToEditor(rebuilt, review.source)
+  rebaseReview(review, rebuilt, decisions)
   return false
 }
 
