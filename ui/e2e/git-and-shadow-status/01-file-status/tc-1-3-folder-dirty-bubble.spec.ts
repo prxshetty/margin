@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, restoreActiveDocument, renameInline, pace } from '../helpers'
+import { test, expect, gotoApp, restoreActiveDocument, renameInline, folderRow, pace } from '../helpers'
 
 test.describe('Group 1: File Status Engine - TC-1.3 Folder Dirty Bubble Indicator', () => {
   test('displays amber bubble on collapsed folder when descendant has modified or renamed status', async ({ page }) => {
@@ -11,12 +11,12 @@ test.describe('Group 1: File Status Engine - TC-1.3 Folder Dirty Bubble Indicato
     await renameInline(page, targetRow, 'movie-style.md')
 
     // 2. Collapse styles/ folder
-    const stylesHeader = page.locator('.group').filter({ hasText: /^styles/i }).first()
+    const stylesHeader = folderRow(page, 'styles')
     await stylesHeader.click()
     await pace(page, 800)
 
     // 3. Verify amber dirty bubble is visible on collapsed folder
-    const dirtyBubble = stylesHeader.locator('span[title="Contains modified files"]')
+    const dirtyBubble = stylesHeader.locator('span[data-tip="Contains modified files"]')
     await expect(dirtyBubble).toBeVisible({ timeout: 5000 })
 
     // 4. Expand folder and restore renamed file back to original

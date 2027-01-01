@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, pace } from '../helpers'
+import { test, expect, gotoApp, deleteFile, statusBadge, pace } from '../helpers'
 
 test.describe('Group 4: Finalize Deletions - TC-4.1 Finalize Deletions in Shadow Mode', () => {
   test('purges shadow snapshots of deleted files when in non-Git mode', async ({ page }) => {
@@ -12,11 +12,9 @@ test.describe('Group 4: Finalize Deletions - TC-4.1 Finalize Deletions in Shadow
     await pace(page, 500)
 
     // Navigate to Workspaces tab in Settings Modal
-    const workspacesTabBtn = page.getByRole('button', { name: /Workspaces/i }).first()
-    if (await workspacesTabBtn.isVisible()) {
-      await workspacesTabBtn.click()
-      await pace(page, 500)
-    }
+    const workspacesTabBtn = page.getByRole('button', { name: 'Workspaces', exact: true })
+    await workspacesTabBtn.click()
+    await pace(page, 500)
 
     // Verify Finalize Deletions section is visible in non-Git shadow mode
     const finalizeSection = page.locator('h3:text-is("Finalize Deletions")')
@@ -37,17 +35,14 @@ test.describe('Group 4: Finalize Deletions - TC-4.1 Finalize Deletions in Shadow
 
     // 2. Delete protagonist.md to create a shadow tombstone
     const targetRow = page.locator('.group').filter({ hasText: 'protagonist.md' }).first()
-    await targetRow.hover()
-    const trashBtn = targetRow.locator('button[title*="Delete"]').first()
-    await trashBtn.click()
-    await page.getByRole('button', { name: /Delete File/i }).click()
-    await pace(page, 1000)
+    await deleteFile(page, targetRow, 'protagonist.md')
 
-    // Verify D badge appears on tombstone
-    await expect(targetRow.locator('span:text-is("D")')).toBeVisible()
+    // Verify deletion badge appears on tombstone
+    await expect(statusBadge(targetRow, 'Deletion detected')).toBeVisible()
 
-    // 3. Re-open Settings Modal - button should now be enabled!
+    // 3. Re-open Settings Modal (it starts on the General tab) - button should now be enabled!
     await settingsBtn.click()
+    await workspacesTabBtn.click()
     await pace(page, 500)
     await expect(finalizeBtn).toBeEnabled()
     await finalizeBtn.click()

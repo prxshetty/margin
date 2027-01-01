@@ -6,6 +6,7 @@ import {
   typeInEditor,
   saveActiveDocument,
   clickStageOrSnapshot,
+  statusBadge,
   pace,
 } from '../helpers'
 
@@ -29,9 +30,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.5 Staged Committed Restore', 
 
     // Verify row has S badge (clean staged: no unstaged changes)
     const row = page.locator('.group').filter({ hasText: 'general.md' }).first()
-    await expect(row.locator('span[title="Staged changes"]')).toBeVisible()
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged changes')).toBeVisible()
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Unstaged changes')).toHaveCount(0)
 
     // 3. Verify Restore button in the sidebar Current file footer is active and enabled
     const restoreBtn = page.locator('[data-testid="restore-action"]')
@@ -70,9 +71,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.5 Staged Committed Restore', 
     await expect(modal).toHaveCount(0)
 
     // 10. Verify file is now clean in Git
-    await expect(row.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Unstaged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Unstaged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toHaveCount(0)
 
     // 11. Verify editor content was restored to committed baseline without the test entry
     const editor = page.locator('.ProseMirror').first()

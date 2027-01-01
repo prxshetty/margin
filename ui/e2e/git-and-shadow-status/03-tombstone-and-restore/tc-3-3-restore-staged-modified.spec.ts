@@ -1,4 +1,4 @@
-import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, saveActiveDocument, clickStageOrSnapshot, restoreActiveDocument, pace } from '../helpers'
+import { test, expect, gotoApp, selectFileInSidebar, typeInEditor, saveActiveDocument, clickStageOrSnapshot, restoreActiveDocument, statusBadge, pace } from '../helpers'
 
 test.describe('Group 3: Tombstone & Restore - TC-3.3 Restore Staged and Modified Changes', () => {
   test('restoring staged changes reverts to committed baseline and clears dirty flags', async ({ page }) => {
@@ -24,7 +24,6 @@ test.describe('Group 3: Tombstone & Restore - TC-3.3 Restore Staged and Modified
 
     // Verify row is clean
     const row = page.locator('.group').filter({ hasText: 'general.md' }).first()
-    await expect(row.locator('span:text-is("S")')).toHaveCount(0)
-    await expect(row.locator('span:text-is("M")')).toHaveCount(0)
+    await expect(statusBadge(row)).toHaveCount(0)
   })
 })

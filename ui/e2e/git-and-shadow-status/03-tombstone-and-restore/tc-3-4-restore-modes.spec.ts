@@ -7,6 +7,7 @@ import {
   saveActiveDocument,
   clickStageOrSnapshot,
   renameInline,
+  statusBadge,
   pace,
 } from '../helpers'
 
@@ -28,7 +29,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
 
     // Verify row has S badge
     const row = page.locator('.group').filter({ hasText: 'general.md' }).first()
-    await expect(row.locator('span[title="Staged changes"]')).toBeVisible()
+    await expect(statusBadge(row, 'Staged changes')).toBeVisible()
 
     // 3. Add unstaged working modifications
     await typeInEditor(page, '\n/* Unstaged working edit */')
@@ -36,7 +37,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await pace(page, 500)
 
     // Row should now have S/M badge (staged_modified)
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toBeVisible()
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toBeVisible()
 
     // 4. Open restore modal
     const restoreBtn = page.locator('[data-testid="restore-action"]')
@@ -78,15 +79,15 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await pace(page, 1000)
 
     // After worktree_only, unstaged modifications are discarded: S remains, S/M is gone
-    await expect(row.locator('span[title="Staged changes"]')).toBeVisible()
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged changes')).toBeVisible()
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toHaveCount(0)
 
     // 6. Test Option 2: staged_and_unstage
     // Add another working modification so restore button is active
     await typeInEditor(page, '\n/* Edit before unstaging */')
     await saveActiveDocument(page)
     await pace(page, 500)
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toBeVisible()
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toBeVisible()
 
     await restoreBtn.click()
     await pace(page, 500)
@@ -99,9 +100,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await pace(page, 1000)
 
     // After staged_and_unstage, file is unstaged: M appears, S is gone
-    await expect(row.locator('span[title="Unstaged changes"]')).toBeVisible()
-    await expect(row.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(row, 'Unstaged changes')).toBeVisible()
+    await expect(statusBadge(row, 'Staged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toHaveCount(0)
 
     // 7. Verify disabled state when document has been committed but not staged since
     await restoreBtn.click()
@@ -121,9 +122,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await pace(page, 1000)
 
     // File is now completely clean
-    await expect(row.locator('span[title="Unstaged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(row.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(row, 'Unstaged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged changes')).toHaveCount(0)
+    await expect(statusBadge(row, 'Staged and unstaged changes')).toHaveCount(0)
 
     // 8. Test rename scenarios
     // First, modify general.md after the last commit and stage it
@@ -179,9 +180,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
 
     // Rename is still in place (base-theme.md)
     await expect(renamedRow).toBeVisible()
-    await expect(renamedRow.locator('span[title="Rename detected"]')).toBeVisible()
-    await expect(renamedRow.locator('span[title="Unstaged changes"]')).toHaveCount(0)
-    await expect(renamedRow.locator('span[title="Staged and unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(renamedRow, 'Rename detected')).toBeVisible()
+    await expect(statusBadge(renamedRow, 'Unstaged changes')).toHaveCount(0)
+    await expect(statusBadge(renamedRow, 'Staged and unstaged changes')).toHaveCount(0)
 
     // Editor content has reverted working modifications, but retains staged content
     await expect(page.locator('.ProseMirror')).not.toContainText('Working edit on renamed file')
@@ -211,9 +212,9 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await expect(page.locator('.ProseMirror')).toContainText('Modified before rename')
 
     // File is unstaged (has M badge, no S or R badge)
-    await expect(restoredGeneral.locator('span[title="Unstaged changes"]')).toBeVisible()
-    await expect(restoredGeneral.locator('span[title="Staged changes"]')).toHaveCount(0)
-    await expect(restoredGeneral.locator('span[title="Rename detected"]')).toHaveCount(0)
+    await expect(statusBadge(restoredGeneral, 'Unstaged changes')).toBeVisible()
+    await expect(statusBadge(restoredGeneral, 'Staged changes')).toHaveCount(0)
+    await expect(statusBadge(restoredGeneral, 'Rename detected')).toHaveCount(0)
 
     // 8c. Finally, committed restore returns general.md to repository clean baseline
     await restoreBtn.click()
@@ -226,7 +227,7 @@ test.describe('Group 3: Tombstone & Restore - TC-3.4 Restore Modes and Rename Im
     await finalConfirmBtn.click()
     await pace(page, 1500)
 
-    await expect(restoredGeneral.locator('span[title="Unstaged changes"]')).toHaveCount(0)
+    await expect(statusBadge(restoredGeneral, 'Unstaged changes')).toHaveCount(0)
     await expect(page.locator('.ProseMirror')).not.toContainText('Modified before rename')
   })
 })
